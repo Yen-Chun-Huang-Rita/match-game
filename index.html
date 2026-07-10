@@ -250,9 +250,10 @@
   }
   .pair-row select:focus,.pair-row input:focus{outline:none;border-color:var(--sky);}
   .image-preview{
-    display:flex;align-items:center;gap:8px;background:#F5F7FA;border-radius:8px;
-    padding:5px 9px;min-height:38px;
+    display:flex;flex-direction:column;gap:5px;background:#F5F7FA;border-radius:8px;
+    padding:6px 9px;min-height:38px;
   }
+  .image-preview .pv-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
   .image-preview .pv-emoji{font-size:22px;}
   .image-preview .pv-photo{width:34px;height:34px;object-fit:cover;border-radius:7px;}
   .image-preview .pv-letter{
@@ -260,6 +261,14 @@
     color:#fff;font-weight:800;font-family:'Baloo 2',sans-serif;font-size:13px;flex:none;
   }
   .image-preview .pv-label{font-size:11px;color:#8a8a8a;}
+  .image-preview .pv-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+  .image-preview .pv-btn{
+    font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;
+    border:1px solid #cfd8e3;background:#fff;cursor:pointer;color:var(--ink);
+    font-family:'Noto Sans TC',sans-serif;
+  }
+  .image-preview .pv-btn:hover{background:#eef2f6;}
+  .image-preview .pv-btn:disabled{opacity:0.5;cursor:not-allowed;}
   .setup-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}
   .setup-actions button{
     font-family:'Baloo 2',sans-serif;font-weight:700;border:none;border-radius:10px;
@@ -403,7 +412,7 @@
       </div>
 
       <div id="pair-rows"></div>
-      <p class="hint">🖼️ 圖片模式：輸入英文單字/句子即可，系統會先比對常用圖庫符號，找不到時會自動連線搜尋真實圖片（Wikimedia 圖庫），仍找不到才用字母卡代替。💬 對話請填「一句問候/提問」與「對應的回答」。</p>
+      <p class="hint">🖼️ 圖片模式：輸入英文單字/句子即可，系統會先比對常用圖庫符號，找不到時會自動連線搜尋真實圖片（Wikimedia 圖庫）；如果自動找到的圖片不合適，可以點「🔄 換一張圖片」持續切換候選圖片，選到滿意的為止（記得按「儲存這一組」才會保留你的選擇，之後遊戲畫面就固定顯示你選的那張，不會再自動變動）。💬 對話請填「一句問候/提問」與「對應的回答」。</p>
 
       <div class="setup-actions">
         <button class="save-btn" id="save-config-btn">💾 儲存這一組</button>
@@ -563,31 +572,39 @@
   }
 
   // ---------------- Auto image: online lookup (Wikimedia Commons, no API key) ----------------
-  var wikiImageCache = {};
-  async function fetchOnlineImage(query){
-    var key = normalizeForImage(query) || query;
-    if(wikiImageCache.hasOwnProperty(key)) return wikiImageCache[key];
+  var wikiCandidatesCache = {};
+  async function fetchOnlineImageCandidates(query, limit){
+    limit = limit || 8;
+    var key = (normalizeForImage(query) || query) + "|" + limit;
+    if(wikiCandidatesCache.hasOwnProperty(key)) return wikiCandidatesCache[key];
+    var searchTerm = normalizeForImage(query) || query;
     var url = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch="
-      + encodeURIComponent(key + " filetype:bitmap")
-      + "&gsrlimit=1&gsrnamespace=6&prop=imageinfo&iiprop=url&iiurlwidth=400&format=json&origin=*";
+      + encodeURIComponent(searchTerm + " filetype:bitmap")
+      + "&gsrlimit=" + limit + "&gsrnamespace=6&prop=imageinfo&iiprop=url&iiurlwidth=400&format=json&origin=*";
     try{
       var res = await fetch(url);
       var data = await res.json();
       var pages = data && data.query && data.query.pages;
-      var imgUrl = null;
+      var urls = [];
       if(pages){
-        var firstKey = Object.keys(pages)[0];
-        var page = pages[firstKey];
-        if(page && page.imageinfo && page.imageinfo[0]){
-          imgUrl = page.imageinfo[0].thumburl || page.imageinfo[0].url;
-        }
+        var arr = Object.keys(pages).map(function(k){ return pages[k]; });
+        arr.sort(function(a,b){ return (a.index||0) - (b.index||0); });
+        arr.forEach(function(page){
+          if(page && page.imageinfo && page.imageinfo[0]){
+            urls.push(page.imageinfo[0].thumburl || page.imageinfo[0].url);
+          }
+        });
       }
-      wikiImageCache[key] = imgUrl;
-      return imgUrl;
+      wikiCandidatesCache[key] = urls;
+      return urls;
     }catch(e){
-      wikiImageCache[key] = null;
-      return null;
+      wikiCandidatesCache[key] = [];
+      return [];
     }
+  }
+  async function fetchOnlineImage(query){
+    var list = await fetchOnlineImageCandidates(query, 8);
+    return list[0] || null;
   }
 
   // ---------------- Rendering helpers for image faces ----------------
@@ -621,7 +638,15 @@
     sp.textContent = "🔎";
     container.appendChild(sp);
   }
-  async function resolveImageFace(container, text){
+  // storedChoice (optional): {kind:"dict"|"photo"|"letter", value:<emoji or url, unused for letter>}
+  // set by the teacher via the "換一張圖片" picker in the setup tab; when present it is used
+  // directly instead of re-searching, so gameplay always shows the image the teacher approved.
+  async function resolveImageFace(container, text, storedChoice){
+    if(storedChoice){
+      if(storedChoice.kind === "dict"){ renderEmojiFace(container, storedChoice.value); return; }
+      if(storedChoice.kind === "photo"){ renderPhotoFace(container, storedChoice.value, text); return; }
+      if(storedChoice.kind === "letter"){ renderLetterFace(container, text); return; }
+    }
     var dict = dictLookup(text);
     if(dict){ renderEmojiFace(container, dict); return; }
     renderLoadingFace(container);
@@ -932,7 +957,8 @@
     pairs.forEach(function(p, idx){
       cards.push({ uid: idx+"A", pairId: idx, side:"A", type:p.type, text:p.left });
       var rightText = (p.type === "image") ? p.left : p.right;
-      cards.push({ uid: idx+"B", pairId: idx, side:"B", type:p.type, text:rightText });
+      cards.push({ uid: idx+"B", pairId: idx, side:"B", type:p.type, text:rightText,
+        imageChoice: (p.type === "image") ? (p.imageChoice || null) : null });
     });
     return shuffle(cards);
   }
@@ -946,7 +972,7 @@
     wrap.style.width = "100%";
 
     if(card.type === "image" && card.side === "B"){
-      resolveImageFace(wrap, card.text); // async fill-in
+      resolveImageFace(wrap, card.text, card.imageChoice); // async fill-in (or instant if teacher chose one)
     } else {
       var t = document.createElement("div");
       t.className = "content-text" + (isZh(card.text) ? " zh" : "");
@@ -1277,7 +1303,7 @@
       if(p.type === "image"){
         fourthCell = document.createElement("div");
         fourthCell.className = "image-preview";
-        updateImagePreview(fourthCell, p.left);
+        initImagePreviewBox(row, fourthCell, p.left, p.imageChoice || null);
       } else {
         fourthCell = document.createElement("input");
         fourthCell.type = "text"; fourthCell.className = "row-right";
@@ -1293,8 +1319,8 @@
           clearTimeout(r._previewTimer);
           var box = r.querySelector(".row-fourth");
           var val = this.value;
-          box.innerHTML = '<span class="pv-label">輸入完成後將自動搜尋圖片…</span>';
-          r._previewTimer = setTimeout(function(){ updateImagePreview(box, val); }, 600);
+          box.innerHTML = '<div class="pv-top"><span class="pv-label">輸入完成後將自動搜尋圖片…</span></div>';
+          r._previewTimer = setTimeout(function(){ initImagePreviewBox(r, box, val, null); }, 600);
         }
       });
 
@@ -1307,7 +1333,7 @@
         if(t === "image"){
           replacement = document.createElement("div");
           replacement.className = "image-preview";
-          updateImagePreview(replacement, r.querySelector(".row-left").value);
+          initImagePreviewBox(r, replacement, r.querySelector(".row-left").value, null);
         } else {
           replacement = document.createElement("input");
           replacement.type = "text"; replacement.className = "row-right";
@@ -1322,39 +1348,102 @@
     }
   }
 
-  function updateImagePreview(box, leftValue){
-    if(!leftValue){
-      box.innerHTML = '<span class="pv-label">輸入左側英文後，這裡會自動顯示產生的圖示</span>';
-      return;
-    }
-    var dict = dictLookup(leftValue);
-    if(dict){
-      box.innerHTML = "";
-      var em=document.createElement("span"); em.className="pv-emoji"; em.textContent=dict;
-      var lbl=document.createElement("span"); lbl.className="pv-label"; lbl.textContent="常用圖庫符號";
-      box.appendChild(em); box.appendChild(lbl);
-      return;
-    }
-    box.innerHTML = '<span class="pv-label">🔎 正在網路搜尋圖片…</span>';
-    fetchOnlineImage(leftValue).then(function(url){
-      if(box.isConnected === false) return;
-      box.innerHTML = "";
-      if(url){
-        var img=document.createElement("img"); img.className="pv-photo"; img.src=url;
-        img.onerror=function(){ showPreviewFallback(box, leftValue); };
-        var lbl=document.createElement("span"); lbl.className="pv-label"; lbl.textContent="來自 Wikimedia 圖片搜尋";
-        box.appendChild(img); box.appendChild(lbl);
-      } else {
-        showPreviewFallback(box, leftValue);
-      }
-    });
+  // row: the .pair-row DOM element (used to store per-row picker state)
+  // box: the .image-preview container to render into
+  // leftValue: current English word/phrase for this row
+  // savedChoice: {kind,value} previously saved for this pair (from storage), or null
+  function initImagePreviewBox(row, box, leftValue, savedChoice){
+    row._imgQuery = leftValue;
+    row._imgCandidates = null;
+    row._imgCandidateIndex = -1;
+    row._imgChoice = savedChoice || null;
+    renderImagePreviewBox(row, box, leftValue);
   }
-  function showPreviewFallback(box, text){
+
+  function renderChoiceInto(container, choice, leftValue){
+    if(choice.kind === "dict"){
+      var em=document.createElement("span"); em.className="pv-emoji"; em.textContent=choice.value;
+      var lbl=document.createElement("span"); lbl.className="pv-label"; lbl.textContent="常用圖庫符號";
+      container.appendChild(em); container.appendChild(lbl);
+    } else if(choice.kind === "photo"){
+      var img=document.createElement("img"); img.className="pv-photo"; img.src=choice.value;
+      var lbl2=document.createElement("span"); lbl2.className="pv-label"; lbl2.textContent="Wikimedia 圖片搜尋結果";
+      container.appendChild(img); container.appendChild(lbl2);
+    } else {
+      var lc=document.createElement("span"); lc.className="pv-letter"; lc.style.background=hashColor(leftValue);
+      lc.textContent=(normalizeForImage(leftValue).trim()[0]||(leftValue||"?").trim()[0]||"?").toUpperCase();
+      var lbl3=document.createElement("span"); lbl3.className="pv-label"; lbl3.textContent="找不到圖片，使用字母卡代替";
+      container.appendChild(lc); container.appendChild(lbl3);
+    }
+  }
+
+  function renderImagePreviewBox(row, box, leftValue){
     box.innerHTML = "";
-    var lc=document.createElement("span"); lc.className="pv-letter"; lc.style.background=hashColor(text);
-    lc.textContent=(normalizeForImage(text).trim()[0]||text.trim()[0]||"?").toUpperCase();
-    var lbl=document.createElement("span"); lbl.className="pv-label"; lbl.textContent="找不到圖片，使用字母卡代替";
-    box.appendChild(lc); box.appendChild(lbl);
+    if(!leftValue){
+      box.innerHTML = '<div class="pv-top"><span class="pv-label">輸入左側英文後，這裡會自動顯示產生的圖示</span></div>';
+      return;
+    }
+    var top = document.createElement("div"); top.className = "pv-top";
+    var dictAvail = dictLookup(leftValue);
+    if(row._imgChoice){
+      renderChoiceInto(top, row._imgChoice, leftValue);
+    } else if(dictAvail){
+      renderChoiceInto(top, { kind:"dict", value:dictAvail }, leftValue);
+    } else {
+      var loading = document.createElement("span"); loading.className="pv-label"; loading.textContent="🔎 正在網路搜尋圖片…";
+      top.appendChild(loading);
+    }
+    box.appendChild(top);
+
+    var actions = document.createElement("div"); actions.className = "pv-actions";
+    if(dictAvail){
+      var symBtn = document.createElement("button");
+      symBtn.type="button"; symBtn.className="pv-btn"; symBtn.textContent="🔤 用符號";
+      symBtn.addEventListener("click", function(){
+        row._imgChoice = { kind:"dict", value: dictAvail };
+        renderImagePreviewBox(row, box, leftValue);
+      });
+      actions.appendChild(symBtn);
+    }
+    var cycleBtn = document.createElement("button");
+    cycleBtn.type="button"; cycleBtn.className="pv-btn"; cycleBtn.textContent="🔄 換一張圖片";
+    cycleBtn.addEventListener("click", async function(){
+      cycleBtn.disabled = true;
+      if(row._imgCandidates === null || row._imgQuery !== leftValue){
+        row._imgQuery = leftValue;
+        var topEl = box.querySelector(".pv-top");
+        if(topEl) topEl.innerHTML = '<span class="pv-label">🔎 正在搜尋更多圖片…</span>';
+        row._imgCandidates = await fetchOnlineImageCandidates(leftValue, 8);
+        row._imgCandidateIndex = -1;
+      }
+      cycleBtn.disabled = false;
+      if(row._imgCandidates.length === 0){
+        row._imgChoice = { kind:"letter", value:"" };
+        renderImagePreviewBox(row, box, leftValue);
+        return;
+      }
+      row._imgCandidateIndex = (row._imgCandidateIndex + 1) % row._imgCandidates.length;
+      row._imgChoice = { kind:"photo", value: row._imgCandidates[row._imgCandidateIndex] };
+      renderImagePreviewBox(row, box, leftValue);
+    });
+    actions.appendChild(cycleBtn);
+    if(row._imgCandidates && row._imgCandidates.length){
+      var countTag = document.createElement("span"); countTag.className="pv-label";
+      countTag.textContent = (row._imgCandidateIndex+1) + "/" + row._imgCandidates.length + " 張";
+      actions.appendChild(countTag);
+    }
+    box.appendChild(actions);
+
+    // No teacher choice yet and no dictionary match: kick off the default top-result search
+    // automatically so the row isn't left blank without any click.
+    if(!row._imgChoice && !dictAvail){
+      fetchOnlineImage(leftValue).then(function(url){
+        if(box.isConnected === false) return;
+        if(row._imgChoice) return; // teacher may have clicked a button while this was loading
+        row._imgChoice = url ? { kind:"photo", value:url } : { kind:"letter", value:"" };
+        renderImagePreviewBox(row, box, leftValue);
+      });
+    }
   }
 
   function readSetForm(){
@@ -1367,7 +1456,8 @@
       var left = row.querySelector(".row-left").value.trim();
       var rightInput = row.querySelector("input.row-right");
       var right = (type === "image") ? "" : (rightInput ? rightInput.value.trim() : "");
-      pairs.push({ type:type, left:left, right:right });
+      var imageChoice = (type === "image") ? (row._imgChoice || null) : null;
+      pairs.push({ type:type, left:left, right:right, imageChoice: imageChoice });
     }
     return { name: $("#set-name-input").value.trim(), allowedTypes: allowed, pairs: pairs };
   }
