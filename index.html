@@ -149,6 +149,13 @@
     display:flex;align-items:center;justify-content:center;
     font-family:'Baloo 2',sans-serif;font-weight:800;color:#fff;font-size:clamp(22px,7.2vh,44px);
   }
+  .card-back .speak-btn{
+    position:absolute;top:9px;left:8px;width:clamp(18px,4.5vh,26px);height:clamp(18px,4.5vh,26px);
+    border-radius:50%;background:var(--sky);color:#fff;border:none;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;font-size:clamp(10px,2.6vh,15px);
+    box-shadow:0 2px 4px rgba(0,0,0,0.25);z-index:2;padding:0;
+  }
+  .card-back .speak-btn:active{transform:scale(0.9);}
   .card.is-matched .card-back{border:2px solid var(--grass);box-shadow:0 0 0 3px rgba(67,178,122,0.25);}
   .card.is-matched .card-back::after{
     content:'✓';position:absolute;bottom:4px;right:6px;color:var(--grass-dark);
@@ -339,6 +346,7 @@
         <div class="stat"><span class="label">時間</span><span class="value" id="stat-time">00:00</span></div>
         <div class="stat"><span class="label">次數</span><span class="value" id="stat-attempts">0</span></div>
         <div class="stat"><span class="label">配對</span><span class="value" id="stat-matched">0/6</span></div>
+        <button class="pill-btn unlocked" id="sound-toggle-btn">🔊 語音開</button>
         <button class="pill-btn unlocked" id="reset-round-btn" style="background:#4a5b7c;">🔁 重新開始</button>
       </div>
       <div class="board-frame">
@@ -403,6 +411,16 @@
         <button class="clear-lb-btn" id="clear-leaderboard-btn">🗑️ 清除排行榜</button>
       </div>
       <div class="setup-msg" id="setup-msg"></div>
+
+      <hr class="divider">
+      <h3>🔊 語音設定</h3>
+      <p class="hint" style="margin-bottom:10px;">不同裝置/瀏覽器內建的語音不同，品質也有差異。你可以在下面試聽並選一個最清楚標準的聲音（男聲女聲都可以），設為預設後，學生端會優先使用這個聲音；如果學生的裝置沒有同一個聲音，系統會自動挑選該裝置上最接近的高品質語音。</p>
+      <div class="pw-grid" style="grid-template-columns:2fr auto auto;">
+        <select id="voice-select"></select>
+        <button class="pw-btn" id="voice-test-btn" style="background:var(--grass);">🔊 試聽</button>
+        <button class="pw-btn" id="voice-save-btn">💾 設為預設語音</button>
+      </div>
+      <div class="setup-msg" id="voice-msg"></div>
 
       <hr class="divider">
       <h3>🔑 變更管理員密碼</h3>
@@ -611,6 +629,100 @@
     if(container.isConnected === false) return; // card no longer on screen (new round started)
     if(url){ renderPhotoFace(container, url, text); }
     else { renderLetterFace(container, text); }
+  }
+
+  // ---------------- Text-to-speech (clear, standard English pronunciation) ----------------
+  var soundEnabled = true;
+  var selectedVoice = null;
+  var preferredVoice = null; // {name, lang} chosen by the teacher, persisted
+  var VOICE_PREF_KEY = "kem-voice-pref-v1";
+  var VOICE_QUALITY_HINTS = ["natural","neural","online","aria","guy","jenny","google us english","google uk english",
+    "samantha","daniel","alex","moira","tessa","karen","fiona","serena","ava","allison","matthew","joanna","brian"];
+  var VOICE_NOVELTY_BLACKLIST = ["albert","bad news","bahh","bells","boing","bubbles","cellos","deranged",
+    "good news","hysterical","pipe organ","trinoids","whisper","wobble","zarvox","organ","jester","junior"];
+
+  async function loadVoicePref(){
+    if(!hasStorage()) return null;
+    try{ var r = await window.storage.get(VOICE_PREF_KEY, true); return r ? JSON.parse(r.value) : null; }
+    catch(e){ return null; }
+  }
+  async function saveVoicePref(pref){
+    if(!hasStorage()) return true;
+    try{ await window.storage.set(VOICE_PREF_KEY, JSON.stringify(pref), true); return true; }
+    catch(e){ return false; }
+  }
+
+  function pickBestVoice(){
+    if(!("speechSynthesis" in window)) return null;
+    var voices = window.speechSynthesis.getVoices();
+    if(!voices || voices.length===0) return null;
+    if(preferredVoice){
+      var match = voices.find(function(v){ return v.name === preferredVoice.name; });
+      if(match) return match;
+    }
+    var enVoices = voices.filter(function(v){ return /^en/i.test(v.lang); });
+    if(enVoices.length===0) enVoices = voices;
+    var scored = enVoices.map(function(v){
+      var name = v.name.toLowerCase();
+      var score = 0;
+      if(VOICE_QUALITY_HINTS.some(function(h){ return name.indexOf(h)!==-1; })) score += 10;
+      if(VOICE_NOVELTY_BLACKLIST.some(function(h){ return name.indexOf(h)!==-1; })) score -= 20;
+      if(/en-us/i.test(v.lang)) score += 3;
+      if(/en-gb/i.test(v.lang)) score += 2;
+      return { v:v, score:score };
+    });
+    scored.sort(function(a,b){ return b.score - a.score; });
+    return scored[0] ? scored[0].v : enVoices[0];
+  }
+  function initVoices(){
+    selectedVoice = pickBestVoice();
+    populateVoiceDropdown();
+  }
+  if("speechSynthesis" in window){
+    initVoices();
+    window.speechSynthesis.onvoiceschanged = initVoices;
+  }
+  function speakRaw(text, voice){
+    if(!text || !("speechSynthesis" in window)) return;
+    try{
+      window.speechSynthesis.cancel();
+      var utter = new SpeechSynthesisUtterance(text);
+      utter.lang = (voice && voice.lang) || "en-US";
+      if(voice) utter.voice = voice;
+      utter.rate = 0.9;
+      utter.pitch = 1.0;
+      window.speechSynthesis.speak(utter);
+    }catch(e){ /* speech synthesis unavailable in this environment */ }
+  }
+  function speakEnglish(text){
+    if(!soundEnabled) return;
+    speakRaw(text, selectedVoice);
+  }
+  function isSpeakable(text){ return !!text && !isZh(text); }
+
+  function populateVoiceDropdown(){
+    var sel = $("#voice-select");
+    if(!sel) return;
+    var voices = ("speechSynthesis" in window) ? window.speechSynthesis.getVoices() : [];
+    var enVoices = voices.filter(function(v){ return /^en/i.test(v.lang); });
+    if(enVoices.length===0) enVoices = voices;
+    sel.innerHTML = "";
+    if(enVoices.length===0){
+      var opt0 = document.createElement("option");
+      opt0.textContent = "此裝置尚未提供語音（或仍在載入中，稍後再試）";
+      opt0.value = "";
+      sel.appendChild(opt0);
+      return;
+    }
+    enVoices.forEach(function(v){
+      var opt = document.createElement("option");
+      opt.value = v.name;
+      opt.textContent = v.name + "（" + v.lang + "）";
+      if((preferredVoice && preferredVoice.name===v.name) || (!preferredVoice && selectedVoice && selectedVoice.name===v.name)){
+        opt.selected = true;
+      }
+      sel.appendChild(opt);
+    });
   }
 
   // ---------------- Storage helpers ----------------
@@ -868,6 +980,17 @@
       tag.className = "type-tag";
       back.appendChild(tag);
       back.appendChild(buildCardBackContent(card));
+      if(isSpeakable(card.text)){
+        var speakBtn = document.createElement("button");
+        speakBtn.className = "speak-btn";
+        speakBtn.type = "button";
+        speakBtn.textContent = "🔊";
+        speakBtn.addEventListener("click", function(e){
+          e.stopPropagation();
+          speakEnglish(card.text);
+        });
+        back.appendChild(speakBtn);
+      }
 
       inner.appendChild(front);
       inner.appendChild(back);
@@ -890,6 +1013,7 @@
     gameStarted = false;
     timerSeconds = 0;
     stopTimer();
+    if("speechSynthesis" in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
     showGameSubview("board-view");
     renderBoard();
     updateStatsBar();
@@ -907,6 +1031,9 @@
 
     flippedUids.push(uid);
     cardEl(uid).classList.add("is-flipped");
+    if(isSpeakable(card.text)){
+      setTimeout(function(){ speakEnglish(card.text); }, 300);
+    }
 
     if(flippedUids.length === 2){
       attempts++;
@@ -1300,6 +1427,13 @@
     $("#level-select-back-btn").addEventListener("click", showPlayerEntry);
     $("#level-select-leaderboard-btn").addEventListener("click", function(){ showLeaderboard("level"); });
 
+    $("#sound-toggle-btn").addEventListener("click", function(){
+      soundEnabled = !soundEnabled;
+      this.textContent = soundEnabled ? "🔊 語音開" : "🔇 語音關";
+      this.classList.toggle("unlocked", soundEnabled);
+      this.classList.toggle("locked", !soundEnabled);
+      if(!soundEnabled && "speechSynthesis" in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+    });
     $("#reset-round-btn").addEventListener("click", function(){ newRound(playingSetIndex); });
     $("#play-again-btn").addEventListener("click", function(){ newRound(playingSetIndex); });
     $("#pick-level-btn").addEventListener("click", function(){ showGameSubview("level-select"); renderLevelSelect(); });
@@ -1350,6 +1484,25 @@
       $("#setup-msg").className = "setup-msg ok";
     });
 
+    $("#voice-test-btn").addEventListener("click", function(){
+      var sel = $("#voice-select");
+      var voices = ("speechSynthesis" in window) ? window.speechSynthesis.getVoices() : [];
+      var v = voices.find(function(vv){ return vv.name === sel.value; });
+      speakRaw("Hello! This is a test. Wash your face and read a book.", v || selectedVoice);
+    });
+    $("#voice-save-btn").addEventListener("click", async function(){
+      var sel = $("#voice-select");
+      var voices = ("speechSynthesis" in window) ? window.speechSynthesis.getVoices() : [];
+      var v = voices.find(function(vv){ return vv.name === sel.value; });
+      var msg = $("#voice-msg");
+      if(!v){ msg.textContent = "⚠️ 找不到這個語音，請重新選擇。"; msg.className = "setup-msg err"; return; }
+      preferredVoice = { name: v.name, lang: v.lang };
+      selectedVoice = v;
+      var ok = await saveVoicePref(preferredVoice);
+      msg.textContent = ok ? "✅ 已設為預設語音：" + v.name : "⚠️ 儲存失敗，請再試一次。";
+      msg.className = "setup-msg " + (ok ? "ok" : "err");
+    });
+
     $("#change-password-btn").addEventListener("click", async function(){
       var cur = $("#pw-current").value;
       var next = $("#pw-new").value;
@@ -1378,6 +1531,8 @@
       currentConfig = makeDefaultConfig();
     }
     adminPasscode = await loadAdminPass();
+    preferredVoice = await loadVoicePref();
+    if("speechSynthesis" in window){ initVoices(); }
     bindEvents();
     renderSetTabs();
     renderSetupForm();
