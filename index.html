@@ -182,6 +182,10 @@
   .big-btn:active{transform:translateY(3px);box-shadow:none;}
   .btn-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px;}
   .btn-row .pill-btn{background:var(--sky);color:#fff;font-size:13px;padding:8px 14px;}
+  .btn-row .pill-btn.emphasize{
+    background:var(--grass);font-size:15px;padding:11px 20px;font-weight:800;
+    box-shadow:0 4px 0 var(--grass-dark);
+  }
   .score-display{font-family:'Baloo 2',sans-serif;font-size:44px;color:var(--gold);
     -webkit-text-stroke:1.5px var(--ink);margin:6px 0;}
   .formula-note{font-size:12px;color:#8a8a8a;margin-top:8px;}
@@ -356,6 +360,7 @@
         <div class="stat"><span class="label">次數</span><span class="value" id="stat-attempts">0</span></div>
         <div class="stat"><span class="label">配對</span><span class="value" id="stat-matched">0/6</span></div>
         <button class="pill-btn unlocked" id="sound-toggle-btn">🔊 語音開</button>
+        <button class="pill-btn" id="finish-round-btn" style="background:var(--grass);" hidden>🎉 完成！查看結果 ▶</button>
         <button class="pill-btn unlocked" id="reset-round-btn" style="background:#4a5b7c;">🔁 重新開始</button>
       </div>
       <div class="board-frame">
@@ -1040,6 +1045,7 @@
     timerSeconds = 0;
     stopTimer();
     if("speechSynthesis" in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+    $("#finish-round-btn").hidden = true;
     showGameSubview("board-view");
     renderBoard();
     updateStatsBar();
@@ -1077,7 +1083,7 @@
         updateStatsBar();
         if(matchedPairIds.size === currentConfig.sets[playingSetIndex].pairs.length){
           stopTimer(); // freeze the clock right when the last match happens
-          setTimeout(finishRound, 2000); // let the player see the last matched pair before finishing
+          $("#finish-round-btn").hidden = false; // let the player look at the board, then finish on their own
         }
       } else {
         setTimeout(function(){
@@ -1139,11 +1145,16 @@
 
     var nextIdx = nextUnplayedSetIndex();
     var nextBtn = $("#next-level-btn");
+    var pickBtn = $("#pick-level-btn");
     if(nextIdx !== -1){
       nextBtn.hidden = false;
       nextBtn.onclick = function(){ newRound(nextIdx); };
+      pickBtn.textContent = "🗂 選其他組";
+      pickBtn.classList.remove("emphasize");
     } else {
       nextBtn.hidden = true;
+      pickBtn.textContent = "🗂 回到選擇關卡畫面";
+      pickBtn.classList.add("emphasize");
     }
   }
 
@@ -1524,6 +1535,7 @@
       this.classList.toggle("locked", !soundEnabled);
       if(!soundEnabled && "speechSynthesis" in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
     });
+    $("#finish-round-btn").addEventListener("click", function(){ finishRound(); });
     $("#reset-round-btn").addEventListener("click", function(){ newRound(playingSetIndex); });
     $("#play-again-btn").addEventListener("click", function(){ newRound(playingSetIndex); });
     $("#pick-level-btn").addEventListener("click", function(){ showGameSubview("level-select"); renderLevelSelect(); });
