@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英語配對大挑戰</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#2B3A55;
+    --paper:#FFF6E0;
+    --board:#C99A5B;
+    --board-dark:#A97C42;
+    --sky:#3FA9DC;
+    --sky-dark:#2C86B8;
+    --coral:#FF6B5E;
+    --coral-dark:#E24C40;
+    --grass:#43B27A;
+    --grass-dark:#2E8F5E;
+    --gold:#F4B740;
+    --white:#FFFFFF;
+    --shadow: rgba(43,58,85,0.22);
+    --panel:#22314A;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:'Noto Sans TC', sans-serif;
+    background:
+      radial-gradient(circle at 12% 8%, #FFE9AE 0%, transparent 45%),
+      radial-gradient(circle at 90% 90%, #BEE7F5 0%, transparent 40%),
+      var(--paper);
+    color:var(--ink);
+    min-height:100vh;
+    padding:6px 10px 8px;
+  }
+  .app{max-width:1000px;margin:0 auto;display:flex;flex-direction:column;min-height:calc(100vh - 14px);}
+
+  /* ---------- Header (compact) ---------- */
+  .app-header{
+    display:flex;align-items:baseline;justify-content:space-between;
+    gap:10px;flex-wrap:wrap;margin-bottom:4px;flex:none;
+  }
+  .title-block{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+  .title-block h1{
+    font-family:'Baloo 2', sans-serif;font-weight:800;
+    font-size:clamp(16px,2.1vw,21px);margin:0;color:var(--sky-dark);letter-spacing:0.3px;
+  }
+  .title-block p{margin:0;font-size:11px;color:#8a7f68;}
+  @media (max-width:520px){ .title-block p{display:none;} }
+  .admin-controls{display:flex;gap:6px;align-items:center;}
+  .pill-btn{
+    font-family:'Noto Sans TC', sans-serif;font-weight:700;font-size:12px;
+    border:none;border-radius:999px;padding:5px 11px;cursor:pointer;
+    transition:transform .12s ease, box-shadow .12s ease;box-shadow:0 3px 0 rgba(0,0,0,0.15);
+  }
+  .pill-btn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,0.15);}
+  .pill-btn.locked{background:var(--panel);color:#fff;}
+  .pill-btn.unlocked{background:var(--grass);color:#fff;}
+  .pill-btn:disabled{opacity:0.4;cursor:not-allowed;}
+  .badge-admin{
+    font-size:10px;font-weight:700;color:var(--grass-dark);
+    background:#E4F6EC;border:1px solid var(--grass);padding:3px 8px;border-radius:999px;
+  }
+
+  /* ---------- Tabs ---------- */
+  .tabs{display:flex;gap:6px;margin-bottom:6px;border-bottom:3px solid var(--board);flex:none;}
+  .tab-btn{
+    font-family:'Baloo 2', sans-serif;font-weight:700;font-size:13px;
+    background:#F1E4C2;color:#8a7a52;border:none;border-radius:8px 8px 0 0;
+    padding:5px 14px;cursor:pointer;position:relative;top:3px;
+  }
+  .tab-btn.active{background:var(--board);color:#fff;}
+  .tab-btn[hidden]{display:none;}
+
+  #game-view{flex:1;display:flex;flex-direction:column;min-height:0;}
+  #game-view[hidden]{display:none;}
+
+  /* ---------- Board ---------- */
+  .board-frame{
+    background:linear-gradient(180deg,var(--board),var(--board-dark));
+    border-radius:16px;padding:9px;
+    box-shadow:0 8px 18px var(--shadow), inset 0 0 0 5px rgba(255,255,255,0.15);
+    display:flex;flex-direction:column;min-height:300px;
+  }
+  .stats-bar{
+    display:flex;flex-wrap:wrap;gap:8px;background:var(--panel);border-radius:12px;
+    padding:6px 12px;margin-bottom:8px;color:#fff;font-family:'Baloo 2',sans-serif;
+    justify-content:space-between;align-items:center;flex:none;
+  }
+  .stats-bar .stat{display:flex;flex-direction:column;align-items:center;min-width:52px;}
+  .stats-bar .stat .label{font-size:9px;color:#9fb3d0;font-family:'Noto Sans TC',sans-serif;}
+  .stats-bar .stat .value{font-size:16px;color:var(--gold);letter-spacing:1px;}
+  .stats-bar .player-name{font-size:13px;color:#fff;font-family:'Noto Sans TC',sans-serif;font-weight:700;}
+
+  #board-view{flex:1;display:flex;flex-direction:column;min-height:0;}
+  #board-view[hidden]{display:none;}
+
+  .grid{
+    flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);
+    gap:clamp(6px,1.4vh,14px);min-height:0;
+  }
+  @media (max-width:560px){ .grid{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);} }
+
+  .card{cursor:pointer;perspective:800px;min-height:0;}
+  .card-inner{
+    position:relative;width:100%;height:100%;
+    transition:transform .5s cubic-bezier(.2,.9,.3,1.1);transform-style:preserve-3d;
+  }
+  .card.is-flipped .card-inner, .card.is-matched .card-inner{transform:rotateY(180deg);}
+  .card-face{
+    position:absolute;inset:0;border-radius:12px;backface-visibility:hidden;
+    display:flex;align-items:center;justify-content:center;padding:4px;text-align:center;
+  }
+  .card-front{
+    background:radial-gradient(circle at 30% 20%, #55BEEA, var(--sky-dark));
+    box-shadow:0 4px 0 rgba(0,0,0,0.2), 0 6px 10px rgba(0,0,0,0.18);
+  }
+  .card-front::before{
+    content:'';position:absolute;top:6%;left:50%;transform:translateX(-50%);
+    width:12px;height:12px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #FFD9A0, var(--coral-dark));
+    box-shadow:0 2px 3px rgba(0,0,0,0.3);
+  }
+  .card-front .num{
+    font-family:'Baloo 2',sans-serif;font-weight:800;color:#fff;
+    font-size:clamp(22px,6.2vh,38px);opacity:0.92;
+  }
+  .card-back{
+    background:var(--white);border:2px dashed #cfd8e3;transform:rotateY(180deg);
+    flex-direction:column;gap:2px;overflow:hidden;
+  }
+  .card-back .type-tag{position:absolute;top:0;left:0;right:0;height:6px;border-radius:12px 12px 0 0;}
+  .card-back.type-image .type-tag{background:var(--sky);}
+  .card-back.type-translation .type-tag{background:var(--grass);}
+  .card-back.type-dialogue .type-tag{background:var(--coral);}
+  .card-back .content-text{
+    font-family:'Baloo 2',sans-serif;font-weight:800;color:var(--ink);
+    font-size:clamp(16px,5.6vh,32px);line-height:1.12;word-break:break-word;
+  }
+  .card-back .content-text.zh{font-family:'Noto Sans TC',sans-serif;font-weight:700;}
+  .card-back .content-emoji{font-size:clamp(36px,11.5vh,80px);line-height:1;}
+  .card-back .content-photo{max-width:88%;max-height:80%;object-fit:cover;border-radius:10px;}
+  .card-back .content-loading{font-size:clamp(24px,7vh,40px);opacity:.45;animation:pulse 1s infinite ease-in-out;}
+  @keyframes pulse{ 0%,100%{opacity:.3;} 50%{opacity:.75;} }
+  .card-back .content-letter{
+    width:clamp(48px,13.5vh,88px);height:clamp(48px,13.5vh,88px);border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Baloo 2',sans-serif;font-weight:800;color:#fff;font-size:clamp(22px,7.2vh,44px);
+  }
+  .card.is-matched .card-back{border:2px solid var(--grass);box-shadow:0 0 0 3px rgba(67,178,122,0.25);}
+  .card.is-matched .card-back::after{
+    content:'✓';position:absolute;bottom:4px;right:6px;color:var(--grass-dark);
+    font-weight:800;font-family:'Baloo 2',sans-serif;font-size:15px;
+  }
+
+  /* ---------- Center cards (entry/level/result/leaderboard) ---------- */
+  .center-card{
+    background:#fff;border-radius:18px;padding:22px 20px;max-width:440px;margin:12px auto;
+    text-align:center;box-shadow:0 8px 20px var(--shadow);
+  }
+  .center-card h2{font-family:'Baloo 2',sans-serif;color:var(--sky-dark);margin-top:0;}
+  .center-card input[type=text]{
+    width:100%;padding:12px 14px;font-size:16px;border-radius:10px;
+    border:2px solid #dfe4ea;margin:10px 0;font-family:'Noto Sans TC',sans-serif;
+  }
+  .center-card input[type=text]:focus{outline:none;border-color:var(--sky);}
+  .warn-text{color:var(--coral-dark);font-size:13px;min-height:18px;}
+  .big-btn{
+    font-family:'Baloo 2',sans-serif;font-weight:700;font-size:17px;
+    background:var(--coral);color:#fff;border:none;border-radius:12px;
+    padding:12px 22px;cursor:pointer;box-shadow:0 4px 0 var(--coral-dark);width:100%;
+  }
+  .big-btn:active{transform:translateY(3px);box-shadow:none;}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px;}
+  .btn-row .pill-btn{background:var(--sky);color:#fff;font-size:13px;padding:8px 14px;}
+  .score-display{font-family:'Baloo 2',sans-serif;font-size:44px;color:var(--gold);
+    -webkit-text-stroke:1.5px var(--ink);margin:6px 0;}
+  .formula-note{font-size:12px;color:#8a8a8a;margin-top:8px;}
+  .total-note{
+    background:#FFF3D6;border-radius:10px;padding:8px 12px;font-size:13px;color:#8a6d2c;
+    margin-top:10px;font-weight:700;
+  }
+
+  /* level select */
+  .level-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:10px;margin-top:14px;}
+  .level-btn{
+    font-family:'Baloo 2',sans-serif;font-weight:700;background:var(--sky);color:#fff;
+    border:none;border-radius:12px;padding:14px 6px;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;gap:4px;
+    box-shadow:0 3px 0 var(--sky-dark);
+  }
+  .level-btn .level-num{font-size:22px;}
+  .level-btn .level-name{font-size:11px;font-family:'Noto Sans TC',sans-serif;font-weight:600;line-height:1.2;}
+  .level-btn.disabled{background:#dfe4ea;color:#9aa3ad;box-shadow:none;cursor:not-allowed;}
+  .level-btn.disabled .level-tag{font-size:10px;color:#c0392b;}
+
+  /* ---------- Leaderboard ---------- */
+  .lb-toggle{display:flex;gap:6px;justify-content:center;margin-bottom:8px;}
+  .lb-toggle button{
+    font-family:'Baloo 2',sans-serif;font-weight:700;font-size:12px;border:none;
+    border-radius:999px;padding:6px 14px;cursor:pointer;background:#EDEFF3;color:var(--ink);
+  }
+  .lb-toggle button.active{background:var(--panel);color:#fff;}
+  .lb-filter{margin-bottom:8px;}
+  .lb-filter select{padding:6px 10px;border-radius:8px;border:1.5px solid #dfe4ea;font-size:13px;}
+  .leaderboard-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:13px;}
+  .leaderboard-table th{background:var(--panel);color:#fff;padding:7px 5px;font-family:'Baloo 2',sans-serif;}
+  .leaderboard-table td{padding:6px 5px;text-align:center;border-bottom:1px solid #eee;}
+  .leaderboard-table tr.highlight td{background:#FFF3D6;font-weight:700;}
+  .leaderboard-table tr:nth-child(1) td.rank{color:#D4A017;font-weight:800;}
+  .empty-state{padding:22px;text-align:center;color:#8a8a8a;}
+
+  /* ---------- Setup form ---------- */
+  #setup-view{flex:1;overflow-y:auto;}
+  .setup-panel{background:#fff;border-radius:16px;padding:18px;box-shadow:0 6px 16px var(--shadow);}
+  .setup-panel h2{font-family:'Baloo 2',sans-serif;color:var(--sky-dark);margin-top:0;margin-bottom:6px;}
+  .setup-panel h3{font-family:'Baloo 2',sans-serif;color:var(--sky-dark);margin-bottom:6px;}
+  .set-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px;}
+  .set-tab-btn{
+    font-family:'Baloo 2',sans-serif;font-weight:700;font-size:13px;border:2px solid #dfe4ea;
+    background:#fff;color:var(--ink);border-radius:10px;padding:7px 12px;cursor:pointer;
+    display:flex;align-items:center;gap:5px;
+  }
+  .set-tab-btn.active{background:var(--sky);border-color:var(--sky);color:#fff;}
+  .set-tab-btn .dot{width:7px;height:7px;border-radius:50%;background:#c8cfd8;}
+  .set-tab-btn.filled .dot{background:var(--grass);}
+  .set-name-input{margin-bottom:14px !important;}
+  .type-checks{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0 16px;}
+  .type-checks label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;
+    background:#F5F7FA;padding:7px 11px;border-radius:10px;cursor:pointer;}
+  .pair-row{
+    display:grid;grid-template-columns:34px 150px 1fr 1fr;gap:8px;align-items:center;
+    padding:9px 6px;border-bottom:1px solid #eee;
+  }
+  .pair-row:first-of-type{border-top:1px solid #eee;}
+  @media (max-width:700px){ .pair-row{grid-template-columns:1fr;gap:6px;} }
+  .pair-row .row-num{font-family:'Baloo 2',sans-serif;font-weight:800;color:var(--sky-dark);text-align:center;}
+  .pair-row select, .pair-row input{
+    padding:8px 10px;border-radius:8px;border:1.5px solid #dfe4ea;
+    font-size:13px;font-family:'Noto Sans TC',sans-serif;width:100%;
+  }
+  .pair-row select:focus,.pair-row input:focus{outline:none;border-color:var(--sky);}
+  .image-preview{
+    display:flex;align-items:center;gap:8px;background:#F5F7FA;border-radius:8px;
+    padding:5px 9px;min-height:38px;
+  }
+  .image-preview .pv-emoji{font-size:22px;}
+  .image-preview .pv-photo{width:34px;height:34px;object-fit:cover;border-radius:7px;}
+  .image-preview .pv-letter{
+    width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    color:#fff;font-weight:800;font-family:'Baloo 2',sans-serif;font-size:13px;flex:none;
+  }
+  .image-preview .pv-label{font-size:11px;color:#8a8a8a;}
+  .setup-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}
+  .setup-actions button{
+    font-family:'Baloo 2',sans-serif;font-weight:700;border:none;border-radius:10px;
+    padding:10px 16px;cursor:pointer;font-size:13px;
+  }
+  .save-btn{background:var(--grass);color:#fff;box-shadow:0 3px 0 var(--grass-dark);}
+  .demo-btn{background:#EDEFF3;color:var(--ink);}
+  .clear-lb-btn{background:#FCE7E5;color:var(--coral-dark);}
+  .setup-msg{margin-top:10px;font-size:13px;font-weight:700;min-height:18px;}
+  .setup-msg.ok{color:var(--grass-dark);}
+  .setup-msg.err{color:var(--coral-dark);}
+  .hint{font-size:11px;color:#8a8a8a;margin-top:-4px;margin-bottom:12px;}
+  .divider{border:none;border-top:1px solid #eee;margin:22px 0 16px;}
+  .pw-grid{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;align-items:center;}
+  @media (max-width:700px){ .pw-grid{grid-template-columns:1fr;} }
+  .pw-grid input{padding:9px 10px;border-radius:8px;border:1.5px solid #dfe4ea;font-size:13px;}
+  .pw-btn{
+    font-family:'Baloo 2',sans-serif;font-weight:700;background:var(--sky);color:#fff;
+    border:none;border-radius:8px;padding:9px 14px;cursor:pointer;
+  }
+
+  /* ---------- Modal ---------- */
+  .modal-overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,0.45);
+    display:flex;align-items:center;justify-content:center;z-index:50;
+  }
+  .modal-box{background:#fff;border-radius:16px;padding:24px;max-width:320px;width:90%;text-align:center;}
+  .modal-box h3{font-family:'Baloo 2',sans-serif;margin-top:0;color:var(--sky-dark);}
+  .modal-box input{width:100%;padding:10px;border-radius:8px;border:1.5px solid #dfe4ea;font-size:15px;margin:10px 0;}
+  .modal-actions{display:flex;gap:10px;margin-top:10px;}
+  .modal-actions button{flex:1;padding:10px;border-radius:8px;border:none;font-family:'Baloo 2',sans-serif;font-weight:700;cursor:pointer;}
+  .modal-actions .cancel{background:#EDEFF3;color:var(--ink);}
+  .modal-actions .confirm{background:var(--sky);color:#fff;}
+  .error-text{color:var(--coral-dark);font-size:13px;}
+
+  [hidden]{display:none !important;}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="app-header">
+    <div class="title-block">
+      <h1>🧩 英語配對大挑戰</h1>
+      <p>國小英語字彙 · 中英翻譯 · 情境對話</p>
+    </div>
+    <div class="admin-controls">
+      <span id="admin-badge" class="badge-admin" hidden>管理員模式</span>
+      <button id="admin-toggle-btn" class="pill-btn locked">🔒 管理員登入</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="game">🎮 遊戲</button>
+    <button class="tab-btn" data-tab="setup" id="setup-tab-btn" hidden>⚙️ 設定</button>
+  </nav>
+
+  <!-- ============ GAME TAB ============ -->
+  <section id="game-view">
+
+    <div id="player-entry" class="center-card">
+      <h2>換你上場！</h2>
+      <p>請輸入你的名字，開始配對挑戰吧</p>
+      <input type="text" id="player-name-input" placeholder="請輸入姓名" maxlength="12">
+      <div class="warn-text" id="player-name-warn"></div>
+      <button class="big-btn" id="start-game-btn">下一步：選關卡 ▶</button>
+      <div class="btn-row">
+        <button class="pill-btn" id="entry-leaderboard-btn">🏆 排行榜</button>
+      </div>
+    </div>
+
+    <div id="level-select" hidden class="center-card">
+      <h2 id="level-select-title">選擇要挑戰的關卡</h2>
+      <div class="level-grid" id="level-grid"></div>
+      <div class="btn-row">
+        <button class="pill-btn" id="level-select-leaderboard-btn">🏆 排行榜</button>
+        <button class="pill-btn" id="level-select-back-btn">👤 換人</button>
+      </div>
+    </div>
+
+    <div id="board-view" hidden>
+      <div class="stats-bar">
+        <div class="player-name">👤 <span id="stat-player">-</span></div>
+        <div class="stat"><span class="label">關卡</span><span class="value" id="stat-level">-</span></div>
+        <div class="stat"><span class="label">時間</span><span class="value" id="stat-time">00:00</span></div>
+        <div class="stat"><span class="label">次數</span><span class="value" id="stat-attempts">0</span></div>
+        <div class="stat"><span class="label">配對</span><span class="value" id="stat-matched">0/6</span></div>
+        <button class="pill-btn unlocked" id="reset-round-btn" style="background:#4a5b7c;">🔁 重新開始</button>
+      </div>
+      <div class="board-frame">
+        <div class="grid" id="card-grid"></div>
+      </div>
+    </div>
+
+    <div id="result-view" hidden class="center-card">
+      <h2>🎉 太棒了！</h2>
+      <p id="result-player-line"></p>
+      <div class="score-display" id="result-score">0</div>
+      <p>用時 <b id="result-time">00:00</b> ・ 翻牌次數 <b id="result-attempts">0</b></p>
+      <p class="formula-note">分數 = 1000 − (次數−6)×40 − 秒數×3，分數越高越厲害！</p>
+      <div id="result-total-note" class="total-note" hidden></div>
+      <div class="btn-row">
+        <button class="pill-btn unlocked" id="play-again-btn">🔁 重玩這組</button>
+        <button class="pill-btn" id="next-level-btn" style="background:var(--grass);" hidden>➡️ 玩下一組</button>
+        <button class="pill-btn" id="pick-level-btn">🗂 選其他組</button>
+        <button class="pill-btn" id="switch-player-btn">👤 換人挑戰</button>
+        <button class="pill-btn" id="result-leaderboard-btn" style="background:var(--gold);">🏆 排行榜</button>
+      </div>
+    </div>
+
+    <div id="leaderboard-view" hidden class="center-card" style="max-width:580px;">
+      <h2>🏆 排行榜</h2>
+      <div class="lb-toggle">
+        <button id="lb-tab-single" class="active">單組排行</button>
+        <button id="lb-tab-total">五組總排行</button>
+      </div>
+      <div class="lb-filter" id="lb-filter-wrap">
+        <select id="lb-set-filter"></select>
+      </div>
+      <div id="leaderboard-content"></div>
+      <div class="btn-row">
+        <button class="pill-btn locked" id="leaderboard-close-btn">關閉</button>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ============ SETUP TAB ============ -->
+  <section id="setup-view" hidden>
+    <div class="setup-panel">
+      <h2>⚙️ 遊戲內容設定</h2>
+      <p>最多可設定 <b>5 組</b>不同關卡，同一位小朋友可以依序挑戰。每組選擇配對模式（最多 3 種）並填寫 6 組配對（12 個框框）。</p>
+
+      <div class="set-tabs" id="set-tabs"></div>
+      <input type="text" id="set-name-input" class="set-name-input" placeholder="這組的名稱（選填，如：Unit 1 動物）">
+
+      <div class="type-checks" id="type-checks">
+        <label><input type="checkbox" value="image" checked> 🖼️ 英文 ↔ 圖片（系統自動搜尋）</label>
+        <label><input type="checkbox" value="translation" checked> 🈶 英文 ↔ 中文</label>
+        <label><input type="checkbox" value="dialogue" checked> 💬 對話問答</label>
+      </div>
+
+      <div id="pair-rows"></div>
+      <p class="hint">🖼️ 圖片模式：輸入英文單字/句子即可，系統會先比對常用圖庫符號，找不到時會自動連線搜尋真實圖片（Wikimedia 圖庫），仍找不到才用字母卡代替。💬 對話請填「一句問候/提問」與「對應的回答」。</p>
+
+      <div class="setup-actions">
+        <button class="save-btn" id="save-config-btn">💾 儲存這一組</button>
+        <button class="demo-btn" id="demo-config-btn">套用範例內容</button>
+        <button class="clear-lb-btn" id="clear-leaderboard-btn">🗑️ 清除排行榜</button>
+      </div>
+      <div class="setup-msg" id="setup-msg"></div>
+
+      <hr class="divider">
+      <h3>🔑 變更管理員密碼</h3>
+      <p class="hint" style="margin-bottom:10px;">密碼會安全地儲存起來，下次登入請使用新密碼。</p>
+      <div class="pw-grid">
+        <input type="password" id="pw-current" placeholder="目前密碼">
+        <input type="password" id="pw-new" placeholder="新密碼（至少4碼）">
+        <input type="password" id="pw-confirm" placeholder="再輸入一次新密碼">
+        <button class="pw-btn" id="change-password-btn">更新密碼</button>
+      </div>
+      <div class="setup-msg" id="password-msg"></div>
+    </div>
+  </section>
+</div>
+
+<!-- Admin login modal -->
+<div class="modal-overlay" id="admin-modal" hidden>
+  <div class="modal-box">
+    <h3>🔒 管理員登入</h3>
+    <p style="font-size:14px;">輸入密碼即可編輯配對內容（僅供老師/家長使用）</p>
+    <input type="password" id="admin-pass-input" placeholder="請輸入密碼">
+    <p class="error-text" id="admin-error" hidden>密碼錯誤，請再試一次</p>
+    <div class="modal-actions">
+      <button class="cancel" id="admin-cancel-btn">取消</button>
+      <button class="confirm" id="admin-confirm-btn">登入</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------------- Config ----------------
+  var DEFAULT_ADMIN_PASSCODE = "teacher123"; // 首次使用的預設密碼，可在「設定」頁籤內變更
+  var TYPE_LABELS = { image:"英文 ↔ 圖片", translation:"英文 ↔ 中文", dialogue:"對話問答" };
+  var TYPE_LEFT_PLACEHOLDER = { image:"如：wash his face", translation:"如：book", dialogue:"如：Good morning!" };
+  var TYPE_RIGHT_PLACEHOLDER = { translation:"如：書", dialogue:"如：Good morning!" };
+  var TOTAL_SETS = 5;
+
+  function makeEmptySet(){
+    return {
+      name: "",
+      allowedTypes: ["image","translation","dialogue"],
+      pairs: [
+        {type:"image", left:"", right:""},
+        {type:"image", left:"", right:""},
+        {type:"translation", left:"", right:""},
+        {type:"translation", left:"", right:""},
+        {type:"dialogue", left:"", right:""},
+        {type:"dialogue", left:"", right:""}
+      ]
+    };
+  }
+  function makeDemoSet(){
+    return {
+      name: "範例組",
+      allowedTypes: ["image","translation","dialogue"],
+      pairs: [
+        { type:"image", left:"apple", right:"" },
+        { type:"image", left:"wash his face", right:"" },
+        { type:"translation", left:"book", right:"書" },
+        { type:"translation", left:"dog", right:"狗" },
+        { type:"dialogue", left:"Good morning!", right:"Good morning!" },
+        { type:"dialogue", left:"How are you?", right:"I'm fine, thank you." }
+      ]
+    };
+  }
+  function makeDefaultConfig(){
+    var sets = [makeDemoSet()];
+    for(var i=1;i<TOTAL_SETS;i++) sets.push(makeEmptySet());
+    return { sets: sets };
+  }
+
+  var CONFIG_KEY = "kem-config-v3";
+  var LEADERBOARD_KEY = "kem-leaderboard-v3";
+  var TOTAL_LEADERBOARD_KEY = "kem-total-leaderboard-v1";
+  var ADMIN_PASS_KEY = "kem-admin-pass-v1";
+  var memoryConfig = null;
+  var memoryLeaderboard = [];
+  var memoryTotalLeaderboard = [];
+  var memoryAdminPass = null;
+
+  // ---------------- Auto image: curated dictionary ----------------
+  var IMAGE_DICT = {
+    "wash face":"🧼🙂","brush teeth":"🪥","wake up":"⏰","go to bed":"🛏️","get dressed":"👕",
+    "wash hands":"🧼✋","take shower":"🚿","take bath":"🛁","eat breakfast":"🍳","eat lunch":"🍱",
+    "eat dinner":"🍽️","do homework":"📝","clean room":"🧹","comb hair":"💇","good morning":"🌅",
+    "good night":"🌙","play soccer":"⚽","play basketball":"🏀","ride bike":"🚲","fly kite":"🪁",
+    "say hello":"👋","say goodbye":"👋","thank you":"🙏","brush hair":"💇","jump rope":"🪢",
+    "cat":"🐱","dog":"🐶","bird":"🐦","fish":"🐟","rabbit":"🐰","bear":"🐻","lion":"🦁","tiger":"🐯",
+    "elephant":"🐘","monkey":"🐒","pig":"🐷","cow":"🐮","sheep":"🐑","horse":"🐴","duck":"🦆","frog":"🐸",
+    "snake":"🐍","mouse":"🐭","chicken":"🐔","butterfly":"🦋","bee":"🐝","spider":"🕷️","turtle":"🐢","owl":"🦉",
+    "apple":"🍎","banana":"🍌","orange":"🍊","grape":"🍇","watermelon":"🍉","strawberry":"🍓","bread":"🍞",
+    "rice":"🍚","egg":"🥚","milk":"🥛","water":"💧","juice":"🧃","cake":"🎂","candy":"🍬","noodles":"🍜",
+    "pizza":"🍕","hamburger":"🍔","ice cream":"🍦","cookie":"🍪","cheese":"🧀","vegetable":"🥦","carrot":"🥕",
+    "tomato":"🍅","potato":"🥔","soup":"🍲",
+    "book":"📖","pencil":"✏️","pen":"🖊️","ruler":"📏","backpack":"🎒","scissors":"✂️","crayon":"🖍️",
+    "notebook":"📓","school":"🏫","teacher":"👩‍🏫","student":"🧑‍🎓","chair":"🪑","clock":"🕐","computer":"💻",
+    "sun":"☀️","rain":"🌧️","cloud":"☁️","snow":"❄️","wind":"💨","storm":"⛈️","rainbow":"🌈",
+    "happy":"😊","sad":"😢","angry":"😠","tired":"😴","hungry":"😋","thirsty":"🥤","scared":"😱",
+    "excited":"🤩","sick":"🤒","laugh":"😂","cry":"😭","smile":"🙂","surprised":"😮",
+    "mother":"👩","father":"👨","mom":"👩","dad":"👨","brother":"👦","sister":"👧","grandmother":"👵",
+    "grandfather":"👴","baby":"👶","family":"👨‍👩‍👧‍👦","friend":"🧑‍🤝‍🧑",
+    "eye":"👁️","ear":"👂","nose":"👃","mouth":"👄","hand":"✋","foot":"🦶","face":"🙂","hair":"💇","teeth":"🦷",
+    "shirt":"👕","pants":"👖","shoes":"👟","hat":"🧢","socks":"🧦","dress":"👗","jacket":"🧥",
+    "run":"🏃","jump":"🤸","swim":"🏊","sing":"🎤","dance":"💃","draw":"🎨","read":"📖","write":"✍️",
+    "sleep":"😴","walk":"🚶","eat":"🍽️","drink":"🥤","cook":"🍳","study":"📚","listen":"👂","watch":"📺","talk":"🗣️",
+    "car":"🚗","bus":"🚌","train":"🚆","bike":"🚲","airplane":"✈️","boat":"⛵","taxi":"🚕",
+    "red":"🔴","blue":"🔵","yellow":"🟡","green":"🟢","black":"⚫","white":"⚪","pink":"🩷","purple":"🟣","brown":"🟤",
+    "house":"🏠","tree":"🌳","flower":"🌸","star":"⭐","moon":"🌙","ball":"⚽","balloon":"🎈","gift":"🎁",
+    "phone":"📱","key":"🔑","door":"🚪","window":"🪟","bed":"🛏️","table":"🪑","box":"📦"
+  };
+  var IMAGE_DICT_KEYS = Object.keys(IMAGE_DICT).sort(function(a,b){
+    return b.split(" ").length - a.split(" ").length || b.length - a.length;
+  });
+  var STOPWORDS = ["a","an","the","his","her","my","your","our","their","is","are","am","to","on","in","at","of","for","it","its","up","down","he","she","they","we","you","i"];
+  var PALETTE = ["#FF6B5E","#3FA9DC","#43B27A","#F4B740","#9B7FE0","#4FD1C5","#FF9F6B","#6BA6FF"];
+
+  function normalizeForImage(text){
+    var t = (text||"").toLowerCase().replace(/[.!?,'"]/g,"");
+    var words = t.split(/\s+/).filter(function(w){ return w && STOPWORDS.indexOf(w)===-1; });
+    return words.join(" ");
+  }
+  function escapeRegex(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"); }
+  function dictLookup(text){
+    var norm = normalizeForImage(text);
+    if(!norm) return null;
+    for(var i=0;i<IMAGE_DICT_KEYS.length;i++){
+      var key = IMAGE_DICT_KEYS[i];
+      var re = new RegExp("\\b"+escapeRegex(key)+"\\b","i");
+      if(re.test(norm)) return IMAGE_DICT[key];
+    }
+    return null;
+  }
+  function hashColor(text){
+    var h=0;
+    for(var j=0;j<(text||"").length;j++){ h=(h<<5)-h+text.charCodeAt(j); h|=0; }
+    return PALETTE[Math.abs(h)%PALETTE.length];
+  }
+
+  // ---------------- Auto image: online lookup (Wikimedia Commons, no API key) ----------------
+  var wikiImageCache = {};
+  async function fetchOnlineImage(query){
+    var key = normalizeForImage(query) || query;
+    if(wikiImageCache.hasOwnProperty(key)) return wikiImageCache[key];
+    var url = "https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch="
+      + encodeURIComponent(key + " filetype:bitmap")
+      + "&gsrlimit=1&gsrnamespace=6&prop=imageinfo&iiprop=url&iiurlwidth=400&format=json&origin=*";
+    try{
+      var res = await fetch(url);
+      var data = await res.json();
+      var pages = data && data.query && data.query.pages;
+      var imgUrl = null;
+      if(pages){
+        var firstKey = Object.keys(pages)[0];
+        var page = pages[firstKey];
+        if(page && page.imageinfo && page.imageinfo[0]){
+          imgUrl = page.imageinfo[0].thumburl || page.imageinfo[0].url;
+        }
+      }
+      wikiImageCache[key] = imgUrl;
+      return imgUrl;
+    }catch(e){
+      wikiImageCache[key] = null;
+      return null;
+    }
+  }
+
+  // ---------------- Rendering helpers for image faces ----------------
+  function renderEmojiFace(container, emoji){
+    container.innerHTML = "";
+    var em = document.createElement("div");
+    em.className = "content-emoji";
+    em.textContent = emoji;
+    container.appendChild(em);
+  }
+  function renderLetterFace(container, text){
+    container.innerHTML = "";
+    var lc = document.createElement("div");
+    lc.className = "content-letter";
+    lc.style.background = hashColor(text);
+    lc.textContent = (normalizeForImage(text).trim()[0] || (text||"?").trim()[0] || "?").toUpperCase();
+    container.appendChild(lc);
+  }
+  function renderPhotoFace(container, url, alt){
+    container.innerHTML = "";
+    var img = document.createElement("img");
+    img.className = "content-photo";
+    img.src = url; img.alt = alt||"";
+    img.onerror = function(){ renderLetterFace(container, alt||"?"); };
+    container.appendChild(img);
+  }
+  function renderLoadingFace(container){
+    container.innerHTML = "";
+    var sp = document.createElement("div");
+    sp.className = "content-loading";
+    sp.textContent = "🔎";
+    container.appendChild(sp);
+  }
+  async function resolveImageFace(container, text){
+    var dict = dictLookup(text);
+    if(dict){ renderEmojiFace(container, dict); return; }
+    renderLoadingFace(container);
+    var url = await fetchOnlineImage(text);
+    if(container.isConnected === false) return; // card no longer on screen (new round started)
+    if(url){ renderPhotoFace(container, url, text); }
+    else { renderLetterFace(container, text); }
+  }
+
+  // ---------------- Storage helpers ----------------
+  function hasStorage(){ return typeof window.storage !== "undefined" && window.storage; }
+
+  async function loadConfig(){
+    if(!hasStorage()) return memoryConfig || makeDefaultConfig();
+    try{
+      var r = await window.storage.get(CONFIG_KEY, true);
+      return r ? JSON.parse(r.value) : makeDefaultConfig();
+    }catch(e){ return makeDefaultConfig(); }
+  }
+  async function saveConfigToStorage(cfg){
+    if(!hasStorage()){ memoryConfig = cfg; return true; }
+    try{ await window.storage.set(CONFIG_KEY, JSON.stringify(cfg), true); return true; }
+    catch(e){ console.error("saveConfig error", e); return false; }
+  }
+  async function loadLeaderboard(){
+    if(!hasStorage()) return memoryLeaderboard;
+    try{ var r = await window.storage.get(LEADERBOARD_KEY, true); return r ? JSON.parse(r.value) : []; }
+    catch(e){ return []; }
+  }
+  async function addLeaderboardEntry(entry){
+    var list = await loadLeaderboard();
+    list.push(entry);
+    list.sort(function(a,b){ return b.score - a.score; });
+    list = list.slice(0,100);
+    if(!hasStorage()){ memoryLeaderboard = list; return; }
+    try{ await window.storage.set(LEADERBOARD_KEY, JSON.stringify(list), true); }
+    catch(e){ console.error("saveLeaderboard error", e); }
+  }
+  async function clearLeaderboardStorage(){
+    if(!hasStorage()){ memoryLeaderboard = []; memoryTotalLeaderboard=[]; return; }
+    try{ await window.storage.delete(LEADERBOARD_KEY, true); }catch(e){}
+    try{ await window.storage.delete(TOTAL_LEADERBOARD_KEY, true); }catch(e){}
+  }
+  async function loadTotalLeaderboard(){
+    if(!hasStorage()) return memoryTotalLeaderboard;
+    try{ var r = await window.storage.get(TOTAL_LEADERBOARD_KEY, true); return r ? JSON.parse(r.value) : []; }
+    catch(e){ return []; }
+  }
+  async function addTotalLeaderboardEntry(entry){
+    var list = await loadTotalLeaderboard();
+    list.push(entry);
+    list.sort(function(a,b){ return b.total - a.total; });
+    list = list.slice(0,100);
+    if(!hasStorage()){ memoryTotalLeaderboard = list; return; }
+    try{ await window.storage.set(TOTAL_LEADERBOARD_KEY, JSON.stringify(list), true); }
+    catch(e){ console.error("saveTotalLeaderboard error", e); }
+  }
+  async function loadAdminPass(){
+    if(!hasStorage()) return memoryAdminPass || DEFAULT_ADMIN_PASSCODE;
+    try{
+      var r = await window.storage.get(ADMIN_PASS_KEY, true);
+      return r ? r.value : DEFAULT_ADMIN_PASSCODE;
+    }catch(e){ return DEFAULT_ADMIN_PASSCODE; }
+  }
+  async function saveAdminPass(pass){
+    if(!hasStorage()){ memoryAdminPass = pass; return true; }
+    try{ await window.storage.set(ADMIN_PASS_KEY, pass, true); return true; }
+    catch(e){ return false; }
+  }
+
+  // ---------------- State ----------------
+  var currentConfig = null;
+  var adminMode = false;
+  var adminPasscode = DEFAULT_ADMIN_PASSCODE;
+  var currentSetIndex = 0;      // set being edited in setup tab
+  var playingSetIndex = 0;      // set currently being played
+  var deck = [];
+  var flippedUids = [];
+  var matchedPairIds = new Set();
+  var lockBoard = false;
+  var attempts = 0;
+  var timerSeconds = 0;
+  var timerHandle = null;
+  var gameStarted = false;
+  var currentPlayerName = "";
+  var lastResultEntry = null;
+  var sessionScores = {}; // setIndex -> score, for the current player's session
+
+  // ---------------- Utility ----------------
+  function $(sel){ return document.querySelector(sel); }
+  function $all(sel){ return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+  function fmtTime(s){
+    var m = Math.floor(s/60), sec = s%60;
+    return String(m).padStart(2,"0") + ":" + String(sec).padStart(2,"0");
+  }
+  function shuffle(arr){
+    var a = arr.slice();
+    for(var i=a.length-1;i>0;i--){
+      var j = Math.floor(Math.random()*(i+1));
+      var tmp=a[i]; a[i]=a[j]; a[j]=tmp;
+    }
+    return a;
+  }
+  function isZh(v){ return /[\u4e00-\u9fff]/.test(v||""); }
+  function escapeHtml(s){
+    var d = document.createElement("div");
+    d.textContent = s;
+    return d.innerHTML;
+  }
+  function isPairFilled(p){ return !!p.left && (p.type==="image" || !!p.right); }
+  function isSetUsed(set){ return set.pairs.some(function(p){ return !!p.left; }); }
+  function isSetConfigured(set){ return set.allowedTypes.length>0 && set.pairs.every(isPairFilled); }
+  function setLabel(set, idx){ return set.name ? set.name : ("第 " + (idx+1) + " 組"); }
+
+  // ---------------- Tabs ----------------
+  function showTab(name){
+    $all(".tab-btn").forEach(function(btn){ btn.classList.toggle("active", btn.dataset.tab===name); });
+    $("#game-view").hidden = name!=="game";
+    $("#setup-view").hidden = name!=="setup";
+    if(name==="game" && !$("#board-view").hidden) requestAnimationFrame(fitBoardHeight);
+  }
+
+  // ---------------- Admin ----------------
+  function openAdminModal(){
+    $("#admin-error").hidden = true;
+    $("#admin-pass-input").value = "";
+    $("#admin-modal").hidden = false;
+    $("#admin-pass-input").focus();
+  }
+  function closeAdminModal(){ $("#admin-modal").hidden = true; }
+  function setAdminMode(on){
+    adminMode = on;
+    $("#setup-tab-btn").hidden = !on;
+    $("#admin-badge").hidden = !on;
+    var btn = $("#admin-toggle-btn");
+    if(on){
+      btn.textContent = "🔓 登出管理員";
+      btn.classList.remove("locked"); btn.classList.add("unlocked");
+    } else {
+      btn.textContent = "🔒 管理員登入";
+      btn.classList.remove("unlocked"); btn.classList.add("locked");
+      if(!$("#setup-view").hidden) showTab("game");
+    }
+  }
+
+  // ---------------- View switching (game tab sub-views) ----------------
+  function showGameSubview(name){
+    ["player-entry","level-select","board-view","result-view","leaderboard-view"].forEach(function(id){
+      $("#"+id).hidden = (id !== name);
+    });
+    if(name === "board-view") requestAnimationFrame(fitBoardHeight);
+  }
+
+  function showPlayerEntry(){
+    sessionScores = {};
+    showGameSubview("player-entry");
+    $("#player-name-input").value = "";
+    $("#player-name-warn").textContent = "";
+  }
+
+  function renderLevelSelect(){
+    var grid = $("#level-grid");
+    grid.innerHTML = "";
+    currentConfig.sets.forEach(function(set, idx){
+      var ready = isSetConfigured(set);
+      var btn = document.createElement("button");
+      btn.className = "level-btn" + (ready? "" : " disabled");
+      btn.disabled = !ready;
+      var num = document.createElement("span"); num.className="level-num"; num.textContent = idx+1;
+      var nm = document.createElement("span"); nm.className="level-name"; nm.textContent = setLabel(set, idx);
+      btn.appendChild(num); btn.appendChild(nm);
+      if(!ready){ var tag=document.createElement("span"); tag.className="level-tag"; tag.textContent="尚未設定"; btn.appendChild(tag); }
+      else if(sessionScores.hasOwnProperty(idx)){ var done=document.createElement("span"); done.className="level-tag"; done.style.color="#fff"; done.textContent="✓ "+sessionScores[idx]+"分"; btn.appendChild(done); }
+      btn.addEventListener("click", function(){ if(ready) newRound(idx); });
+      grid.appendChild(btn);
+    });
+    $("#level-select-title").textContent = currentPlayerName + "，選擇要挑戰的關卡";
+  }
+
+  // ---------------- Stats ----------------
+  function updateStatsBar(){
+    $("#stat-player").textContent = currentPlayerName || "-";
+    $("#stat-level").textContent = setLabel(currentConfig.sets[playingSetIndex], playingSetIndex);
+    $("#stat-time").textContent = fmtTime(timerSeconds);
+    $("#stat-attempts").textContent = attempts;
+    $("#stat-matched").textContent = matchedPairIds.size + "/" + currentConfig.sets[playingSetIndex].pairs.length;
+  }
+  function startTimer(){
+    stopTimer();
+    timerHandle = setInterval(function(){ timerSeconds++; updateStatsBar(); }, 1000);
+  }
+  function stopTimer(){ if(timerHandle){ clearInterval(timerHandle); timerHandle=null; } }
+
+  // ---------------- Board sizing (fit to screen, no scrolling) ----------------
+  function fitBoardHeight(){
+    var boardView = $("#board-view");
+    if(!boardView || boardView.hidden) return;
+    var header = $(".app-header").getBoundingClientRect().height;
+    var tabs = $(".tabs").getBoundingClientRect().height;
+    var statsBar = $(".stats-bar").getBoundingClientRect().height;
+    var vh = window.innerHeight;
+    var bodyStyle = getComputedStyle(document.body);
+    var vPad = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
+    var margins = 26;
+    var available = vh - header - tabs - statsBar - vPad - margins;
+    available = Math.max(available, 280);
+    $(".board-frame").style.height = available + "px";
+  }
+  window.addEventListener("resize", fitBoardHeight);
+
+  // ---------------- Deck / Board ----------------
+  function buildDeck(pairs){
+    var cards = [];
+    pairs.forEach(function(p, idx){
+      cards.push({ uid: idx+"A", pairId: idx, side:"A", type:p.type, text:p.left });
+      var rightText = (p.type === "image") ? p.left : p.right;
+      cards.push({ uid: idx+"B", pairId: idx, side:"B", type:p.type, text:rightText });
+    });
+    return shuffle(cards);
+  }
+
+  function buildCardBackContent(card){
+    var wrap = document.createElement("div");
+    wrap.style.display = "flex";
+    wrap.style.flexDirection = "column";
+    wrap.style.alignItems = "center";
+    wrap.style.gap = "2px";
+    wrap.style.width = "100%";
+
+    if(card.type === "image" && card.side === "B"){
+      resolveImageFace(wrap, card.text); // async fill-in
+    } else {
+      var t = document.createElement("div");
+      t.className = "content-text" + (isZh(card.text) ? " zh" : "");
+      t.textContent = card.text;
+      wrap.appendChild(t);
+    }
+    return wrap;
+  }
+
+  function renderBoard(){
+    var grid = $("#card-grid");
+    grid.innerHTML = "";
+    deck.forEach(function(card, i){
+      var cardEl2 = document.createElement("div");
+      cardEl2.className = "card";
+      cardEl2.dataset.uid = card.uid;
+
+      var inner = document.createElement("div");
+      inner.className = "card-inner";
+
+      var front = document.createElement("div");
+      front.className = "card-face card-front";
+      var num = document.createElement("div");
+      num.className = "num";
+      num.textContent = i+1;
+      front.appendChild(num);
+
+      var back = document.createElement("div");
+      back.className = "card-face card-back type-" + card.type;
+      var tag = document.createElement("div");
+      tag.className = "type-tag";
+      back.appendChild(tag);
+      back.appendChild(buildCardBackContent(card));
+
+      inner.appendChild(front);
+      inner.appendChild(back);
+      cardEl2.appendChild(inner);
+      cardEl2.addEventListener("click", function(){ onCardClick(card.uid); });
+      grid.appendChild(cardEl2);
+    });
+  }
+
+  function cardEl(uid){ return document.querySelector('.card[data-uid="'+uid+'"]'); }
+
+  function newRound(setIndex){
+    playingSetIndex = setIndex;
+    var set = currentConfig.sets[setIndex];
+    deck = buildDeck(set.pairs);
+    flippedUids = [];
+    matchedPairIds = new Set();
+    attempts = 0;
+    lockBoard = false;
+    gameStarted = false;
+    timerSeconds = 0;
+    stopTimer();
+    showGameSubview("board-view");
+    renderBoard();
+    updateStatsBar();
+  }
+
+  function onCardClick(uid){
+    if(lockBoard) return;
+    var card = deck.find(function(c){ return c.uid===uid; });
+    if(!card) return;
+    if(matchedPairIds.has(card.pairId)) return;
+    if(flippedUids.indexOf(uid) !== -1) return;
+    if(flippedUids.length >= 2) return;
+
+    if(!gameStarted){ gameStarted = true; startTimer(); }
+
+    flippedUids.push(uid);
+    cardEl(uid).classList.add("is-flipped");
+
+    if(flippedUids.length === 2){
+      attempts++;
+      updateStatsBar();
+      lockBoard = true;
+      var uid1 = flippedUids[0], uid2 = flippedUids[1];
+      var c1 = deck.find(function(c){return c.uid===uid1;});
+      var c2 = deck.find(function(c){return c.uid===uid2;});
+      if(c1.pairId === c2.pairId){
+        matchedPairIds.add(c1.pairId);
+        cardEl(uid1).classList.add("is-matched");
+        cardEl(uid2).classList.add("is-matched");
+        flippedUids = [];
+        lockBoard = false;
+        updateStatsBar();
+        if(matchedPairIds.size === currentConfig.sets[playingSetIndex].pairs.length){
+          stopTimer(); // freeze the clock right when the last match happens
+          setTimeout(finishRound, 2000); // let the player see the last matched pair before finishing
+        }
+      } else {
+        setTimeout(function(){
+          cardEl(uid1).classList.remove("is-flipped");
+          cardEl(uid2).classList.remove("is-flipped");
+          flippedUids = [];
+          lockBoard = false;
+        }, 900);
+      }
+    }
+  }
+
+  async function finishRound(){
+    stopTimer();
+    var totalPairs = currentConfig.sets[playingSetIndex].pairs.length;
+    var score = Math.max(0, Math.round(1000 - (attempts-totalPairs)*40 - timerSeconds*3));
+    var entry = {
+      name: currentPlayerName, score: score, attempts: attempts, seconds: timerSeconds,
+      setIndex: playingSetIndex, setName: setLabel(currentConfig.sets[playingSetIndex], playingSetIndex),
+      date: new Date().toISOString()
+    };
+    await addLeaderboardEntry(entry);
+    lastResultEntry = entry;
+    sessionScores[playingSetIndex] = score;
+
+    var configuredCount = currentConfig.sets.filter(isSetConfigured).length;
+    var completedCount = Object.keys(sessionScores).length;
+    var justCompletedAll = configuredCount>0 && completedCount === configuredCount;
+    if(justCompletedAll){
+      var total = 0;
+      Object.keys(sessionScores).forEach(function(k){ total += sessionScores[k]; });
+      await addTotalLeaderboardEntry({ name: currentPlayerName, total: total, setsCompleted: completedCount, date: new Date().toISOString() });
+    }
+    showResult(entry, justCompletedAll);
+  }
+
+  function nextUnplayedSetIndex(){
+    for(var i=0;i<currentConfig.sets.length;i++){
+      if(isSetConfigured(currentConfig.sets[i]) && !sessionScores.hasOwnProperty(i)) return i;
+    }
+    return -1;
+  }
+
+  function showResult(entry, justCompletedAll){
+    showGameSubview("result-view");
+    $("#result-player-line").textContent = entry.name + "（" + entry.setName + "）完成挑戰！";
+    $("#result-score").textContent = entry.score;
+    $("#result-time").textContent = fmtTime(entry.seconds);
+    $("#result-attempts").textContent = entry.attempts;
+
+    var totalNote = $("#result-total-note");
+    if(justCompletedAll){
+      var total = 0; Object.keys(sessionScores).forEach(function(k){ total += sessionScores[k]; });
+      totalNote.hidden = false;
+      totalNote.textContent = "🏁 恭喜完成本次全部關卡！五組總分：" + total + " 分（已記錄到「五組總排行」）";
+    } else {
+      totalNote.hidden = true;
+    }
+
+    var nextIdx = nextUnplayedSetIndex();
+    var nextBtn = $("#next-level-btn");
+    if(nextIdx !== -1){
+      nextBtn.hidden = false;
+      nextBtn.onclick = function(){ newRound(nextIdx); };
+    } else {
+      nextBtn.hidden = true;
+    }
+  }
+
+  // ---------------- Leaderboard view ----------------
+  var lbMode = "single"; // "single" | "total"
+
+  function populateLbFilter(){
+    var sel = $("#lb-set-filter");
+    sel.innerHTML = "";
+    var optAll = document.createElement("option");
+    optAll.value = "all"; optAll.textContent = "全部關卡";
+    sel.appendChild(optAll);
+    currentConfig.sets.forEach(function(set, idx){
+      var opt = document.createElement("option");
+      opt.value = String(idx);
+      opt.textContent = setLabel(set, idx);
+      sel.appendChild(opt);
+    });
+  }
+
+  async function renderLeaderboard(){
+    var container = $("#leaderboard-content");
+    $("#lb-filter-wrap").hidden = (lbMode !== "single");
+    $("#lb-tab-single").classList.toggle("active", lbMode==="single");
+    $("#lb-tab-total").classList.toggle("active", lbMode==="total");
+
+    if(lbMode === "total"){
+      var totalList = await loadTotalLeaderboard();
+      if(totalList.length === 0){
+        container.innerHTML = '<div class="empty-state">還沒有人完成全部關卡挑戰，快來挑戰全部關卡吧！</div>';
+        return;
+      }
+      var html = '<table class="leaderboard-table"><thead><tr><th>名次</th><th>姓名</th><th>總分</th><th>完成組數</th></tr></thead><tbody>';
+      totalList.slice(0,10).forEach(function(e,i){
+        html += '<tr><td class="rank">'+(i+1)+'</td><td>'+escapeHtml(e.name)+'</td><td>'+e.total+'</td><td>'+e.setsCompleted+'</td></tr>';
+      });
+      html += '</tbody></table>';
+      container.innerHTML = html;
+      return;
+    }
+
+    var filter = $("#lb-set-filter").value || "all";
+    var list = await loadLeaderboard();
+    if(filter !== "all"){
+      var idx = parseInt(filter,10);
+      list = list.filter(function(e){ return e.setIndex === idx; });
+    }
+    list.sort(function(a,b){ return b.score - a.score; });
+    if(list.length === 0){
+      container.innerHTML = '<div class="empty-state">還沒有任何紀錄，快來玩第一局吧！</div>';
+      return;
+    }
+    var html2 = '<table class="leaderboard-table"><thead><tr><th>名次</th><th>姓名</th><th>關卡</th><th>分數</th><th>用時</th><th>次數</th></tr></thead><tbody>';
+    list.slice(0,10).forEach(function(e, i){
+      var isNew = lastResultEntry && e.date === lastResultEntry.date && e.name === lastResultEntry.name;
+      html2 += '<tr class="' + (isNew ? "highlight" : "") + '">' +
+        '<td class="rank">'+(i+1)+'</td>' +
+        '<td>'+escapeHtml(e.name)+'</td>' +
+        '<td>'+escapeHtml(e.setName || ("第"+(e.setIndex+1)+"組"))+'</td>' +
+        '<td>'+e.score+'</td>' +
+        '<td>'+fmtTime(e.seconds)+'</td>' +
+        '<td>'+e.attempts+'</td></tr>';
+    });
+    html2 += '</tbody></table>';
+    container.innerHTML = html2;
+  }
+
+  function showLeaderboard(fromView){
+    $("#leaderboard-view").dataset.from = fromView;
+    populateLbFilter();
+    lbMode = "single";
+    showGameSubview("leaderboard-view");
+    renderLeaderboard();
+  }
+  function closeLeaderboard(){
+    var from = $("#leaderboard-view").dataset.from || "entry";
+    if(from === "result"){ showGameSubview("result-view"); }
+    else if(from === "level"){ showGameSubview("level-select"); }
+    else { showPlayerEntryKeepSession(); }
+  }
+  function showPlayerEntryKeepSession(){
+    // like showPlayerEntry but without clearing session (used only for leaderboard back-nav edge case)
+    if(currentPlayerName){ showGameSubview("level-select"); renderLevelSelect(); }
+    else { showPlayerEntry(); }
+  }
+
+  // ---------------- Setup form: multi-set editing ----------------
+  function getAllowedTypes(){
+    return $all("#type-checks input:checked").map(function(cb){ return cb.value; });
+  }
+
+  function renderSetTabs(){
+    var wrap = $("#set-tabs");
+    wrap.innerHTML = "";
+    currentConfig.sets.forEach(function(set, idx){
+      var btn = document.createElement("button");
+      btn.className = "set-tab-btn" + (idx===currentSetIndex ? " active" : "") + (isSetUsed(set) ? " filled" : "");
+      var dot = document.createElement("span"); dot.className="dot";
+      var label = document.createElement("span"); label.textContent = "第"+(idx+1)+"組";
+      btn.appendChild(dot); btn.appendChild(label);
+      btn.addEventListener("click", function(){
+        saveCurrentEditsToMemory(); // keep unsaved edits when switching tabs, without persisting
+        currentSetIndex = idx;
+        renderSetTabs();
+        renderSetupForm();
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function saveCurrentEditsToMemory(){
+    // capture in-progress edits into currentConfig.sets[currentSetIndex] without validation,
+    // so switching tabs doesn't silently discard typing (still requires "儲存這一組" to persist to storage).
+    var draft = readSetForm();
+    currentConfig.sets[currentSetIndex] = draft;
+  }
+
+  function renderSetupForm(){
+    var set = currentConfig.sets[currentSetIndex];
+    $("#set-name-input").value = set.name || "";
+    $all("#type-checks input").forEach(function(cb){
+      cb.checked = set.allowedTypes.indexOf(cb.value) !== -1;
+    });
+    var allowed = getAllowedTypes();
+    var rowsWrap = $("#pair-rows");
+    rowsWrap.innerHTML = "";
+    for(var i=0;i<6;i++){
+      var p = set.pairs[i] || { type: allowed[0]||"image", left:"", right:"" };
+      if(allowed.indexOf(p.type) === -1 && allowed.length>0) p.type = allowed[0];
+
+      var row = document.createElement("div");
+      row.className = "pair-row";
+      row.dataset.idx = i;
+
+      var numEl = document.createElement("div");
+      numEl.className = "row-num";
+      numEl.textContent = "#" + (i*2+1) + "/" + (i*2+2);
+      row.appendChild(numEl);
+
+      var select = document.createElement("select");
+      select.className = "row-type";
+      (allowed.length?allowed:["image","translation","dialogue"]).forEach(function(t){
+        var opt = document.createElement("option");
+        opt.value = t; opt.textContent = TYPE_LABELS[t];
+        if(t===p.type) opt.selected = true;
+        select.appendChild(opt);
+      });
+      row.appendChild(select);
+
+      var leftInput = document.createElement("input");
+      leftInput.type = "text"; leftInput.className = "row-left";
+      leftInput.placeholder = TYPE_LEFT_PLACEHOLDER[p.type];
+      leftInput.value = p.left || "";
+      row.appendChild(leftInput);
+
+      var fourthCell;
+      if(p.type === "image"){
+        fourthCell = document.createElement("div");
+        fourthCell.className = "image-preview";
+        updateImagePreview(fourthCell, p.left);
+      } else {
+        fourthCell = document.createElement("input");
+        fourthCell.type = "text"; fourthCell.className = "row-right";
+        fourthCell.placeholder = TYPE_RIGHT_PLACEHOLDER[p.type];
+        fourthCell.value = p.right || "";
+      }
+      fourthCell.classList.add("row-fourth");
+      row.appendChild(fourthCell);
+
+      leftInput.addEventListener("input", function(){
+        var r = this.closest(".pair-row");
+        if(r.querySelector(".row-type").value === "image"){
+          clearTimeout(r._previewTimer);
+          var box = r.querySelector(".row-fourth");
+          var val = this.value;
+          box.innerHTML = '<span class="pv-label">輸入完成後將自動搜尋圖片…</span>';
+          r._previewTimer = setTimeout(function(){ updateImagePreview(box, val); }, 600);
+        }
+      });
+
+      select.addEventListener("change", function(){
+        var r = this.closest(".pair-row");
+        var t = this.value;
+        r.querySelector(".row-left").placeholder = TYPE_LEFT_PLACEHOLDER[t];
+        var old = r.querySelector(".row-fourth");
+        var replacement;
+        if(t === "image"){
+          replacement = document.createElement("div");
+          replacement.className = "image-preview";
+          updateImagePreview(replacement, r.querySelector(".row-left").value);
+        } else {
+          replacement = document.createElement("input");
+          replacement.type = "text"; replacement.className = "row-right";
+          replacement.placeholder = TYPE_RIGHT_PLACEHOLDER[t];
+          replacement.value = "";
+        }
+        replacement.classList.add("row-fourth");
+        r.replaceChild(replacement, old);
+      });
+
+      rowsWrap.appendChild(row);
+    }
+  }
+
+  function updateImagePreview(box, leftValue){
+    if(!leftValue){
+      box.innerHTML = '<span class="pv-label">輸入左側英文後，這裡會自動顯示產生的圖示</span>';
+      return;
+    }
+    var dict = dictLookup(leftValue);
+    if(dict){
+      box.innerHTML = "";
+      var em=document.createElement("span"); em.className="pv-emoji"; em.textContent=dict;
+      var lbl=document.createElement("span"); lbl.className="pv-label"; lbl.textContent="常用圖庫符號";
+      box.appendChild(em); box.appendChild(lbl);
+      return;
+    }
+    box.innerHTML = '<span class="pv-label">🔎 正在網路搜尋圖片…</span>';
+    fetchOnlineImage(leftValue).then(function(url){
+      if(box.isConnected === false) return;
+      box.innerHTML = "";
+      if(url){
+        var img=document.createElement("img"); img.className="pv-photo"; img.src=url;
+        img.onerror=function(){ showPreviewFallback(box, leftValue); };
+        var lbl=document.createElement("span"); lbl.className="pv-label"; lbl.textContent="來自 Wikimedia 圖片搜尋";
+        box.appendChild(img); box.appendChild(lbl);
+      } else {
+        showPreviewFallback(box, leftValue);
+      }
+    });
+  }
+  function showPreviewFallback(box, text){
+    box.innerHTML = "";
+    var lc=document.createElement("span"); lc.className="pv-letter"; lc.style.background=hashColor(text);
+    lc.textContent=(normalizeForImage(text).trim()[0]||text.trim()[0]||"?").toUpperCase();
+    var lbl=document.createElement("span"); lbl.className="pv-label"; lbl.textContent="找不到圖片，使用字母卡代替";
+    box.appendChild(lc); box.appendChild(lbl);
+  }
+
+  function readSetForm(){
+    var allowed = getAllowedTypes();
+    var pairs = [];
+    var rows = $all(".pair-row");
+    for(var i=0;i<rows.length;i++){
+      var row = rows[i];
+      var type = row.querySelector(".row-type").value;
+      var left = row.querySelector(".row-left").value.trim();
+      var rightInput = row.querySelector("input.row-right");
+      var right = (type === "image") ? "" : (rightInput ? rightInput.value.trim() : "");
+      pairs.push({ type:type, left:left, right:right });
+    }
+    return { name: $("#set-name-input").value.trim(), allowedTypes: allowed, pairs: pairs };
+  }
+
+  function validateSet(set){
+    var used = isSetUsed(set);
+    if(!used) return null; // empty set is fine — treated as "not in use"
+    if(set.allowedTypes.length === 0) return "請至少選擇一種配對模式";
+    for(var i=0;i<set.pairs.length;i++){
+      var p = set.pairs[i];
+      if(!p.left) return "第 " + (i+1) + " 組配對的英文欄位尚未填寫（第 " + (i*2+1) + "/" + (i*2+2) + " 格）";
+      if(p.type !== "image" && !p.right) return "第 " + (i+1) + " 組配對尚未填寫完整（第 " + (i*2+1) + "/" + (i*2+2) + " 格）";
+    }
+    return null;
+  }
+
+  // ---------------- Event bindings ----------------
+  function bindEvents(){
+    $all(".tab-btn").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        if(this.dataset.tab === "setup" && !adminMode) return;
+        showTab(this.dataset.tab);
+      });
+    });
+
+    $("#admin-toggle-btn").addEventListener("click", function(){
+      if(adminMode){ setAdminMode(false); } else { openAdminModal(); }
+    });
+    $("#admin-cancel-btn").addEventListener("click", closeAdminModal);
+    $("#admin-confirm-btn").addEventListener("click", function(){
+      if($("#admin-pass-input").value === adminPasscode){
+        closeAdminModal();
+        setAdminMode(true);
+      } else {
+        $("#admin-error").hidden = false;
+      }
+    });
+    $("#admin-pass-input").addEventListener("keydown", function(e){
+      if(e.key === "Enter") $("#admin-confirm-btn").click();
+    });
+
+    $("#start-game-btn").addEventListener("click", function(){
+      var name = $("#player-name-input").value.trim();
+      if(!name){
+        $("#player-name-warn").textContent = "請輸入姓名才能開始遊戲！";
+        return;
+      }
+      currentPlayerName = name;
+      sessionScores = {};
+      showGameSubview("level-select");
+      renderLevelSelect();
+    });
+    $("#player-name-input").addEventListener("keydown", function(e){
+      if(e.key === "Enter") $("#start-game-btn").click();
+    });
+
+    $("#level-select-back-btn").addEventListener("click", showPlayerEntry);
+    $("#level-select-leaderboard-btn").addEventListener("click", function(){ showLeaderboard("level"); });
+
+    $("#reset-round-btn").addEventListener("click", function(){ newRound(playingSetIndex); });
+    $("#play-again-btn").addEventListener("click", function(){ newRound(playingSetIndex); });
+    $("#pick-level-btn").addEventListener("click", function(){ showGameSubview("level-select"); renderLevelSelect(); });
+    $("#switch-player-btn").addEventListener("click", showPlayerEntry);
+
+    $("#entry-leaderboard-btn").addEventListener("click", function(){ showLeaderboard("entry"); });
+    $("#result-leaderboard-btn").addEventListener("click", function(){ showLeaderboard("result"); });
+    $("#leaderboard-close-btn").addEventListener("click", closeLeaderboard);
+    $("#lb-tab-single").addEventListener("click", function(){ lbMode="single"; renderLeaderboard(); });
+    $("#lb-tab-total").addEventListener("click", function(){ lbMode="total"; renderLeaderboard(); });
+    $("#lb-set-filter").addEventListener("change", renderLeaderboard);
+
+    $all("#type-checks input").forEach(function(cb){
+      cb.addEventListener("change", function(){
+        var draft = readSetForm();
+        currentConfig.sets[currentSetIndex] = draft;
+        renderSetupForm();
+      });
+    });
+
+    $("#save-config-btn").addEventListener("click", async function(){
+      var draft = readSetForm();
+      var err = validateSet(draft);
+      var msg = $("#setup-msg");
+      if(err){
+        msg.textContent = "⚠️ " + err;
+        msg.className = "setup-msg err";
+        return;
+      }
+      currentConfig.sets[currentSetIndex] = draft;
+      var ok = await saveConfigToStorage(currentConfig);
+      msg.textContent = ok ? "✅ 已儲存第 " + (currentSetIndex+1) + " 組！學生現在遊戲會使用新的內容。" : "⚠️ 儲存失敗，請再試一次。";
+      msg.className = "setup-msg " + (ok ? "ok" : "err");
+      renderSetTabs();
+    });
+
+    $("#demo-config-btn").addEventListener("click", function(){
+      currentConfig.sets[currentSetIndex] = makeDemoSet();
+      renderSetupForm();
+      $("#setup-msg").textContent = "已套用範例內容，記得按「儲存這一組」才會生效。";
+      $("#setup-msg").className = "setup-msg";
+    });
+
+    $("#clear-leaderboard-btn").addEventListener("click", async function(){
+      if(!confirm("確定要清除所有排行榜紀錄嗎？此動作無法復原。")) return;
+      await clearLeaderboardStorage();
+      $("#setup-msg").textContent = "🗑️ 排行榜已清除。";
+      $("#setup-msg").className = "setup-msg ok";
+    });
+
+    $("#change-password-btn").addEventListener("click", async function(){
+      var cur = $("#pw-current").value;
+      var next = $("#pw-new").value;
+      var confirmPw = $("#pw-confirm").value;
+      var msg = $("#password-msg");
+      if(cur !== adminPasscode){ msg.textContent = "⚠️ 目前密碼不正確。"; msg.className = "setup-msg err"; return; }
+      if(next.length < 4){ msg.textContent = "⚠️ 新密碼至少需要 4 個字元。"; msg.className = "setup-msg err"; return; }
+      if(next !== confirmPw){ msg.textContent = "⚠️ 兩次輸入的新密碼不一致。"; msg.className = "setup-msg err"; return; }
+      var ok = await saveAdminPass(next);
+      if(ok){
+        adminPasscode = next;
+        $("#pw-current").value = ""; $("#pw-new").value = ""; $("#pw-confirm").value = "";
+        msg.textContent = "✅ 密碼已更新，下次登入請使用新密碼。";
+        msg.className = "setup-msg ok";
+      } else {
+        msg.textContent = "⚠️ 更新失敗，請再試一次。";
+        msg.className = "setup-msg err";
+      }
+    });
+  }
+
+  // ---------------- Init ----------------
+  (async function init(){
+    currentConfig = await loadConfig();
+    if(!currentConfig || !currentConfig.sets || currentConfig.sets.length !== TOTAL_SETS){
+      currentConfig = makeDefaultConfig();
+    }
+    adminPasscode = await loadAdminPass();
+    bindEvents();
+    renderSetTabs();
+    renderSetupForm();
+    showTab("game");
+    showPlayerEntry();
+  })();
+
+})();
+</script>
+</body>
+</html>
