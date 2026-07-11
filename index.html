@@ -369,6 +369,7 @@
         <button class="pill-btn unlocked" id="sound-toggle-btn">🔊 聲音開</button>
         <button class="pill-btn" id="finish-round-btn" style="background:var(--grass);" hidden>🎉 完成！查看結果 ▶</button>
         <button class="pill-btn unlocked" id="reset-round-btn" style="background:#4a5b7c;">🔁 重新開始</button>
+        <button class="pill-btn" id="back-to-levels-btn" style="background:var(--coral);">🗂 選關卡</button>
       </div>
       <div class="board-frame">
         <div class="grid" id="card-grid"></div>
@@ -1632,6 +1633,12 @@
     });
     $("#finish-round-btn").addEventListener("click", function(){ finishRound(); });
     $("#reset-round-btn").addEventListener("click", function(){ newRound(playingSetIndex); });
+    $("#back-to-levels-btn").addEventListener("click", function(){
+      stopTimer();
+      if("speechSynthesis" in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+      showGameSubview("level-select");
+      renderLevelSelect();
+    });
     $("#play-again-btn").addEventListener("click", function(){ newRound(playingSetIndex); });
     $("#pick-level-btn").addEventListener("click", function(){ showGameSubview("level-select"); renderLevelSelect(); });
     $("#switch-player-btn").addEventListener("click", showPlayerEntry);
