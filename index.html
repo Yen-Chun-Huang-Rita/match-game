@@ -168,6 +168,13 @@
     text-align:center;box-shadow:0 8px 20px var(--shadow);
   }
   .center-card h2{font-family:'Baloo 2',sans-serif;color:var(--sky-dark);margin-top:0;}
+  @keyframes celebratePop{
+    0%{ transform: scale(0.3) rotate(-8deg); opacity:0; }
+    55%{ transform: scale(1.18) rotate(4deg); opacity:1; }
+    75%{ transform: scale(0.95) rotate(-2deg); }
+    100%{ transform: scale(1) rotate(0deg); opacity:1; }
+  }
+  .celebrate-pop{ display:inline-block; animation: celebratePop 0.55s cubic-bezier(.34,1.56,.64,1) both; }
   .center-card input[type=text]{
     width:100%;padding:12px 14px;font-size:16px;border-radius:10px;
     border:2px solid #dfe4ea;margin:10px 0;font-family:'Noto Sans TC',sans-serif;
@@ -359,7 +366,7 @@
         <div class="stat"><span class="label">時間</span><span class="value" id="stat-time">00:00</span></div>
         <div class="stat"><span class="label">次數</span><span class="value" id="stat-attempts">0</span></div>
         <div class="stat"><span class="label">配對</span><span class="value" id="stat-matched">0/6</span></div>
-        <button class="pill-btn unlocked" id="sound-toggle-btn">🔊 語音開</button>
+        <button class="pill-btn unlocked" id="sound-toggle-btn">🔊 聲音開</button>
         <button class="pill-btn" id="finish-round-btn" style="background:var(--grass);" hidden>🎉 完成！查看結果 ▶</button>
         <button class="pill-btn unlocked" id="reset-round-btn" style="background:#4a5b7c;">🔁 重新開始</button>
       </div>
@@ -369,7 +376,7 @@
     </div>
 
     <div id="result-view" hidden class="center-card">
-      <h2>🎉 太棒了！</h2>
+      <h2 id="result-title">🎉 你好棒！</h2>
       <p id="result-player-line"></p>
       <div class="score-display" id="result-score">0</div>
       <p>用時 <b id="result-time">00:00</b> ・ 翻牌次數 <b id="result-attempts">0</b></p>
@@ -417,7 +424,7 @@
       </div>
 
       <div id="pair-rows"></div>
-      <p class="hint">🖼️ 圖片模式：輸入英文單字/句子即可，系統會先比對常用圖庫符號，找不到時會自動連線搜尋真實圖片（Wikimedia 圖庫）；如果自動找到的圖片不合適，可以點「🔄 換一張圖片」持續切換候選圖片，選到滿意的為止（記得按「儲存這一組」才會保留你的選擇，之後遊戲畫面就固定顯示你選的那張，不會再自動變動）。💬 對話請填「一句問候/提問」與「對應的回答」。</p>
+      <p class="hint">🖼️ 圖片模式：輸入英文單字/句子即可，系統會先比對常用圖庫符號，找不到時會自動連線搜尋真實圖片（Wikimedia 圖庫）；如果自動找到的圖片不合適，可以點「🔄 換一張圖片」持續切換候選圖片，或直接「📤 上傳圖片」使用你自己的照片，選到滿意的為止（記得按「儲存這一組」才會保留你的選擇，之後遊戲畫面就固定顯示你選的那張，不會再自動變動）。上傳的圖片會自動壓縮以節省空間。💬 對話請填「一句問候/提問」與「對應的回答」。</p>
 
       <div class="setup-actions">
         <button class="save-btn" id="save-config-btn">💾 儲存這一組</button>
@@ -612,6 +619,40 @@
     return list[0] || null;
   }
 
+  // ---------------- Auto image: teacher-uploaded photo (resized/compressed to a data URL) ----------------
+  function resizeImageFile(file, maxDim, quality){
+    return new Promise(function(resolve, reject){
+      var reader = new FileReader();
+      reader.onload = function(e){
+        var img = new Image();
+        img.onload = function(){
+          var w = img.width, h = img.height;
+          var scale = Math.min(1, maxDim / Math.max(w, h));
+          var cw = Math.max(1, Math.round(w*scale)), ch = Math.max(1, Math.round(h*scale));
+          var canvas = document.createElement("canvas");
+          canvas.width = cw; canvas.height = ch;
+          var ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, cw, ch);
+          try{ resolve(canvas.toDataURL("image/jpeg", quality || 0.75)); }
+          catch(err){ reject(err); }
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+  async function resizeImageFileSmart(file){
+    var attempts = [[320,0.75],[240,0.6],[180,0.5]];
+    var lastUrl = null;
+    for(var i=0;i<attempts.length;i++){
+      lastUrl = await resizeImageFile(file, attempts[i][0], attempts[i][1]);
+      if(lastUrl.length < 400*1024) return lastUrl; // keep each stored image reasonably small
+    }
+    return lastUrl;
+  }
+
   // ---------------- Rendering helpers for image faces ----------------
   function renderEmojiFace(container, emoji){
     container.innerHTML = "";
@@ -729,6 +770,31 @@
     speakRaw(text, selectedVoice);
   }
   function isSpeakable(text){ return !!text && !isZh(text); }
+
+  function playCelebrationChime(){
+    if(!soundEnabled) return;
+    try{
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if(!Ctx) return;
+      var ctx = new Ctx();
+      var notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6 — a bright little "ta-da"
+      var startTime = ctx.currentTime + 0.02;
+      notes.forEach(function(freq, i){
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        var t = startTime + i*0.13;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.35, t+0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t+0.32);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t+0.34);
+      });
+      setTimeout(function(){ try{ ctx.close(); }catch(e){} }, (notes.length*130+400));
+    }catch(e){ /* Web Audio unavailable in this environment */ }
+  }
 
   function populateVoiceDropdown(){
     var sel = $("#voice-select");
@@ -1129,6 +1195,11 @@
 
   function showResult(entry, justCompletedAll){
     showGameSubview("result-view");
+    playCelebrationChime();
+    var titleEl = $("#result-title");
+    titleEl.classList.remove("celebrate-pop");
+    void titleEl.offsetWidth; // force reflow so the animation restarts every time
+    titleEl.classList.add("celebrate-pop");
     $("#result-player-line").textContent = entry.name + "（" + entry.setName + "）完成挑戰！";
     $("#result-score").textContent = entry.score;
     $("#result-time").textContent = fmtTime(entry.seconds);
@@ -1378,7 +1449,8 @@
       container.appendChild(em); container.appendChild(lbl);
     } else if(choice.kind === "photo"){
       var img=document.createElement("img"); img.className="pv-photo"; img.src=choice.value;
-      var lbl2=document.createElement("span"); lbl2.className="pv-label"; lbl2.textContent="Wikimedia 圖片搜尋結果";
+      var lbl2=document.createElement("span"); lbl2.className="pv-label";
+      lbl2.textContent = (choice.source === "upload") ? "📤 你上傳的圖片" : "Wikimedia 圖片搜尋結果";
       container.appendChild(img); container.appendChild(lbl2);
     } else {
       var lc=document.createElement("span"); lc.className="pv-letter"; lc.style.background=hashColor(leftValue);
@@ -1443,6 +1515,29 @@
       countTag.textContent = (row._imgCandidateIndex+1) + "/" + row._imgCandidates.length + " 張";
       actions.appendChild(countTag);
     }
+
+    var uploadBtn = document.createElement("button");
+    uploadBtn.type="button"; uploadBtn.className="pv-btn"; uploadBtn.textContent="📤 上傳圖片";
+    var fileInput = document.createElement("input");
+    fileInput.type = "file"; fileInput.accept = "image/*"; fileInput.style.display = "none";
+    fileInput.addEventListener("change", async function(){
+      var file = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if(!file) return;
+      uploadBtn.disabled = true;
+      var topEl = box.querySelector(".pv-top");
+      if(topEl) topEl.innerHTML = '<span class="pv-label">📤 圖片處理中…</span>';
+      try{
+        var dataUrl = await resizeImageFileSmart(file);
+        row._imgChoice = { kind:"photo", value:dataUrl, source:"upload" };
+      }catch(e){
+        row._imgChoice = { kind:"letter", value:"" };
+      }
+      renderImagePreviewBox(row, box, leftValue);
+    });
+    uploadBtn.addEventListener("click", function(){ fileInput.click(); });
+    actions.appendChild(uploadBtn);
+    actions.appendChild(fileInput);
     box.appendChild(actions);
 
     // No teacher choice yet and no dictionary match: kick off the default top-result search
@@ -1530,7 +1625,7 @@
 
     $("#sound-toggle-btn").addEventListener("click", function(){
       soundEnabled = !soundEnabled;
-      this.textContent = soundEnabled ? "🔊 語音開" : "🔇 語音關";
+      this.textContent = soundEnabled ? "🔊 聲音開" : "🔇 聲音關";
       this.classList.toggle("unlocked", soundEnabled);
       this.classList.toggle("locked", !soundEnabled);
       if(!soundEnabled && "speechSynthesis" in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
