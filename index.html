@@ -135,6 +135,7 @@
   .card-back.type-image .type-tag{background:var(--sky);}
   .card-back.type-translation .type-tag{background:var(--grass);}
   .card-back.type-dialogue .type-tag{background:var(--coral);}
+  .card-back.type-englishEnglish .type-tag{background:#9B7FE0;}
   .card-back .content-text{
     font-family:'Baloo 2',sans-serif;font-weight:800;color:var(--ink);
     font-size:clamp(16px,5.6vh,32px);line-height:1.12;word-break:break-word;
@@ -228,6 +229,8 @@
   .leaderboard-table td{padding:6px 5px;text-align:center;border-bottom:1px solid #eee;}
   .leaderboard-table tr.highlight td{background:#FFF3D6;font-weight:700;}
   .leaderboard-table tr:nth-child(1) td.rank{color:#D4A017;font-weight:800;}
+  .lb-del-btn{border:none;background:none;cursor:pointer;font-size:14px;opacity:0.7;padding:2px 4px;}
+  .lb-del-btn:hover{opacity:1;}
   .empty-state{padding:22px;text-align:center;color:#8a8a8a;}
 
   /* ---------- Setup form ---------- */
@@ -413,7 +416,8 @@
   <section id="setup-view" hidden>
     <div class="setup-panel">
       <h2>⚙️ 遊戲內容設定</h2>
-      <p>最多可設定 <b>5 組</b>不同關卡，同一位小朋友可以依序挑戰。每組選擇配對模式（最多 3 種）並填寫 6 組配對（12 個框框）。</p>
+      <div class="setup-msg" id="storage-mode-badge" style="margin-top:-4px;"></div>
+      <p>最多可設定 <b>5 組</b>不同關卡，同一位小朋友可以依序挑戰。每組選擇要用的配對模式（4 種可任意複選）並填寫 6 組配對（12 個框框）。</p>
 
       <div class="set-tabs" id="set-tabs"></div>
       <input type="text" id="set-name-input" class="set-name-input" placeholder="這組的名稱（選填，如：Unit 1 動物）">
@@ -422,6 +426,7 @@
         <label><input type="checkbox" value="image" checked> 🖼️ 英文 ↔ 圖片（系統自動搜尋）</label>
         <label><input type="checkbox" value="translation" checked> 🈶 英文 ↔ 中文</label>
         <label><input type="checkbox" value="dialogue" checked> 💬 對話問答</label>
+        <label><input type="checkbox" value="englishEnglish" checked> 🔤 英文 ↔ 英文</label>
       </div>
 
       <div id="pair-rows"></div>
@@ -478,36 +483,36 @@
 
   // ---------------- Config ----------------
   var DEFAULT_ADMIN_PASSCODE = "teacher123"; // 首次使用的預設密碼，可在「設定」頁籤內變更
-  var TYPE_LABELS = { image:"英文 ↔ 圖片", translation:"英文 ↔ 中文", dialogue:"對話問答" };
-  var TYPE_LEFT_PLACEHOLDER = { image:"如：wash his face", translation:"如：book", dialogue:"如：Good morning!" };
-  var TYPE_RIGHT_PLACEHOLDER = { translation:"如：書", dialogue:"如：Good morning!" };
+  var TYPE_LABELS = { image:"英文 ↔ 圖片", translation:"英文 ↔ 中文", dialogue:"對話問答", englishEnglish:"英文 ↔ 英文" };
+  var TYPE_LEFT_PLACEHOLDER = { image:"如：wash his face", translation:"如：book", dialogue:"如：Good morning!", englishEnglish:"如：big" };
+  var TYPE_RIGHT_PLACEHOLDER = { translation:"如：書", dialogue:"如：Good morning!", englishEnglish:"如：large（同義詞/反義詞/字義皆可）" };
   var TOTAL_SETS = 5;
 
   function makeEmptySet(){
     return {
       name: "",
-      allowedTypes: ["image","translation","dialogue"],
+      allowedTypes: ["image","translation","dialogue","englishEnglish"],
       pairs: [
         {type:"image", left:"", right:""},
         {type:"image", left:"", right:""},
         {type:"translation", left:"", right:""},
         {type:"translation", left:"", right:""},
         {type:"dialogue", left:"", right:""},
-        {type:"dialogue", left:"", right:""}
+        {type:"englishEnglish", left:"", right:""}
       ]
     };
   }
   function makeDemoSet(){
     return {
       name: "範例組",
-      allowedTypes: ["image","translation","dialogue"],
+      allowedTypes: ["image","translation","dialogue","englishEnglish"],
       pairs: [
         { type:"image", left:"apple", right:"" },
         { type:"image", left:"wash his face", right:"" },
         { type:"translation", left:"book", right:"書" },
         { type:"translation", left:"dog", right:"狗" },
         { type:"dialogue", left:"Good morning!", right:"Good morning!" },
-        { type:"dialogue", left:"How are you?", right:"I'm fine, thank you." }
+        { type:"englishEnglish", left:"big", right:"large" }
       ]
     };
   }
@@ -521,10 +526,6 @@
   var LEADERBOARD_KEY = "kem-leaderboard-v3";
   var TOTAL_LEADERBOARD_KEY = "kem-total-leaderboard-v1";
   var ADMIN_PASS_KEY = "kem-admin-pass-v1";
-  var memoryConfig = null;
-  var memoryLeaderboard = [];
-  var memoryTotalLeaderboard = [];
-  var memoryAdminPass = null;
 
   // ---------------- Auto image: curated dictionary ----------------
   var IMAGE_DICT = {
@@ -714,14 +715,12 @@
     "good news","hysterical","pipe organ","trinoids","whisper","wobble","zarvox","organ","jester","junior"];
 
   async function loadVoicePref(){
-    if(!hasStorage()) return null;
-    try{ var r = await window.storage.get(VOICE_PREF_KEY, true); return r ? JSON.parse(r.value) : null; }
-    catch(e){ return null; }
+    var raw = await storageGetRaw(VOICE_PREF_KEY);
+    if(!raw) return null;
+    try{ return JSON.parse(raw); }catch(e){ return null; }
   }
   async function saveVoicePref(pref){
-    if(!hasStorage()) return true;
-    try{ await window.storage.set(VOICE_PREF_KEY, JSON.stringify(pref), true); return true; }
-    catch(e){ return false; }
+    return await storageSetRaw(VOICE_PREF_KEY, JSON.stringify(pref));
   }
 
   function pickBestVoice(){
@@ -823,64 +822,101 @@
   }
 
   // ---------------- Storage helpers ----------------
-  function hasStorage(){ return typeof window.storage !== "undefined" && window.storage; }
+  // Three possible modes, auto-detected once at startup:
+  //  "cloud"  - running inside Claude.ai (window.storage available) -> data is saved to Claude's
+  //             persistent artifact storage, shared with anyone who opens this same artifact.
+  //  "local"  - running as a plain downloaded .html file opened directly in a browser (or hosted
+  //             elsewhere) -> data is saved to that browser's localStorage, tied to this device+browser only.
+  //  "memory" - neither is available -> nothing survives closing the page (rare; e.g. private/incognito
+  //             mode with storage blocked, or a very restrictive embedded viewer).
+  var STORAGE_MODE = "memory";
+  var memoryStore = {};
+  var LOCAL_PREFIX = "kem_";
+  (function detectStorageMode(){
+    if(typeof window.storage !== "undefined" && window.storage){ STORAGE_MODE = "cloud"; return; }
+    try{
+      var testKey = "__kem_test__";
+      window.localStorage.setItem(testKey, "1");
+      window.localStorage.removeItem(testKey);
+      STORAGE_MODE = "local";
+    }catch(e){ STORAGE_MODE = "memory"; }
+  })();
+
+  async function storageGetRaw(key){
+    if(STORAGE_MODE === "cloud"){
+      try{ var r = await window.storage.get(key, true); return r ? r.value : null; }
+      catch(e){ return null; }
+    }
+    if(STORAGE_MODE === "local"){
+      try{ return window.localStorage.getItem(LOCAL_PREFIX+key); }catch(e){ return null; }
+    }
+    return memoryStore.hasOwnProperty(key) ? memoryStore[key] : null;
+  }
+  async function storageSetRaw(key, value){
+    if(STORAGE_MODE === "cloud"){
+      try{ await window.storage.set(key, value, true); return true; }
+      catch(e){ console.error("storage set error", e); return false; }
+    }
+    if(STORAGE_MODE === "local"){
+      try{ window.localStorage.setItem(LOCAL_PREFIX+key, value); return true; }
+      catch(e){ console.error("localStorage set error", e); return false; }
+    }
+    memoryStore[key] = value; return true;
+  }
+  async function storageDeleteRaw(key){
+    if(STORAGE_MODE === "cloud"){
+      try{ await window.storage.delete(key, true); }catch(e){}
+      return;
+    }
+    if(STORAGE_MODE === "local"){
+      try{ window.localStorage.removeItem(LOCAL_PREFIX+key); }catch(e){}
+      return;
+    }
+    delete memoryStore[key];
+  }
 
   async function loadConfig(){
-    if(!hasStorage()) return memoryConfig || makeDefaultConfig();
-    try{
-      var r = await window.storage.get(CONFIG_KEY, true);
-      return r ? JSON.parse(r.value) : makeDefaultConfig();
-    }catch(e){ return makeDefaultConfig(); }
+    var raw = await storageGetRaw(CONFIG_KEY);
+    if(!raw) return makeDefaultConfig();
+    try{ return JSON.parse(raw); }catch(e){ return makeDefaultConfig(); }
   }
   async function saveConfigToStorage(cfg){
-    if(!hasStorage()){ memoryConfig = cfg; return true; }
-    try{ await window.storage.set(CONFIG_KEY, JSON.stringify(cfg), true); return true; }
-    catch(e){ console.error("saveConfig error", e); return false; }
+    return await storageSetRaw(CONFIG_KEY, JSON.stringify(cfg));
   }
   async function loadLeaderboard(){
-    if(!hasStorage()) return memoryLeaderboard;
-    try{ var r = await window.storage.get(LEADERBOARD_KEY, true); return r ? JSON.parse(r.value) : []; }
-    catch(e){ return []; }
+    var raw = await storageGetRaw(LEADERBOARD_KEY);
+    if(!raw) return [];
+    try{ return JSON.parse(raw); }catch(e){ return []; }
   }
   async function addLeaderboardEntry(entry){
     var list = await loadLeaderboard();
     list.push(entry);
     list.sort(function(a,b){ return b.score - a.score; });
     list = list.slice(0,100);
-    if(!hasStorage()){ memoryLeaderboard = list; return; }
-    try{ await window.storage.set(LEADERBOARD_KEY, JSON.stringify(list), true); }
-    catch(e){ console.error("saveLeaderboard error", e); }
+    await storageSetRaw(LEADERBOARD_KEY, JSON.stringify(list));
   }
   async function clearLeaderboardStorage(){
-    if(!hasStorage()){ memoryLeaderboard = []; memoryTotalLeaderboard=[]; return; }
-    try{ await window.storage.delete(LEADERBOARD_KEY, true); }catch(e){}
-    try{ await window.storage.delete(TOTAL_LEADERBOARD_KEY, true); }catch(e){}
+    await storageDeleteRaw(LEADERBOARD_KEY);
+    await storageDeleteRaw(TOTAL_LEADERBOARD_KEY);
   }
   async function loadTotalLeaderboard(){
-    if(!hasStorage()) return memoryTotalLeaderboard;
-    try{ var r = await window.storage.get(TOTAL_LEADERBOARD_KEY, true); return r ? JSON.parse(r.value) : []; }
-    catch(e){ return []; }
+    var raw = await storageGetRaw(TOTAL_LEADERBOARD_KEY);
+    if(!raw) return [];
+    try{ return JSON.parse(raw); }catch(e){ return []; }
   }
   async function addTotalLeaderboardEntry(entry){
     var list = await loadTotalLeaderboard();
     list.push(entry);
     list.sort(function(a,b){ return b.total - a.total; });
     list = list.slice(0,100);
-    if(!hasStorage()){ memoryTotalLeaderboard = list; return; }
-    try{ await window.storage.set(TOTAL_LEADERBOARD_KEY, JSON.stringify(list), true); }
-    catch(e){ console.error("saveTotalLeaderboard error", e); }
+    await storageSetRaw(TOTAL_LEADERBOARD_KEY, JSON.stringify(list));
   }
   async function loadAdminPass(){
-    if(!hasStorage()) return memoryAdminPass || DEFAULT_ADMIN_PASSCODE;
-    try{
-      var r = await window.storage.get(ADMIN_PASS_KEY, true);
-      return r ? r.value : DEFAULT_ADMIN_PASSCODE;
-    }catch(e){ return DEFAULT_ADMIN_PASSCODE; }
+    var raw = await storageGetRaw(ADMIN_PASS_KEY);
+    return raw || DEFAULT_ADMIN_PASSCODE;
   }
   async function saveAdminPass(pass){
-    if(!hasStorage()){ memoryAdminPass = pass; return true; }
-    try{ await window.storage.set(ADMIN_PASS_KEY, pass, true); return true; }
-    catch(e){ return false; }
+    return await storageSetRaw(ADMIN_PASS_KEY, pass);
   }
 
   // ---------------- State ----------------
@@ -1247,11 +1283,23 @@
     });
   }
 
+  async function deleteLeaderboardEntry(date, name){
+    var list = await loadLeaderboard();
+    list = list.filter(function(e){ return !(e.date === date && e.name === name); });
+    await storageSetRaw(LEADERBOARD_KEY, JSON.stringify(list));
+  }
+  async function deleteTotalLeaderboardEntry(date, name){
+    var list = await loadTotalLeaderboard();
+    list = list.filter(function(e){ return !(e.date === date && e.name === name); });
+    await storageSetRaw(TOTAL_LEADERBOARD_KEY, JSON.stringify(list));
+  }
+
   async function renderLeaderboard(){
     var container = $("#leaderboard-content");
     $("#lb-filter-wrap").hidden = (lbMode !== "single");
     $("#lb-tab-single").classList.toggle("active", lbMode==="single");
     $("#lb-tab-total").classList.toggle("active", lbMode==="total");
+    var delCol = adminMode ? '<th></th>' : '';
 
     if(lbMode === "total"){
       var totalList = await loadTotalLeaderboard();
@@ -1259,12 +1307,17 @@
         container.innerHTML = '<div class="empty-state">還沒有人完成全部關卡挑戰，快來挑戰全部關卡吧！</div>';
         return;
       }
-      var html = '<table class="leaderboard-table"><thead><tr><th>名次</th><th>姓名</th><th>總分</th><th>完成組數</th></tr></thead><tbody>';
+      var html = '<table class="leaderboard-table"><thead><tr><th>名次</th><th>姓名</th><th>總分</th><th>完成組數</th>'+delCol+'</tr></thead><tbody>';
       totalList.slice(0,10).forEach(function(e,i){
-        html += '<tr><td class="rank">'+(i+1)+'</td><td>'+escapeHtml(e.name)+'</td><td>'+e.total+'</td><td>'+e.setsCompleted+'</td></tr>';
+        html += '<tr><td class="rank">'+(i+1)+'</td><td>'+escapeHtml(e.name)+'</td><td>'+e.total+'</td><td>'+e.setsCompleted+'</td>';
+        if(adminMode){
+          html += '<td><button class="lb-del-btn" data-mode="total" data-date="'+escapeHtml(e.date)+'" data-name="'+escapeHtml(e.name)+'">🗑️</button></td>';
+        }
+        html += '</tr>';
       });
       html += '</tbody></table>';
       container.innerHTML = html;
+      bindLeaderboardDeleteButtons();
       return;
     }
 
@@ -1279,7 +1332,7 @@
       container.innerHTML = '<div class="empty-state">還沒有任何紀錄，快來玩第一局吧！</div>';
       return;
     }
-    var html2 = '<table class="leaderboard-table"><thead><tr><th>名次</th><th>姓名</th><th>關卡</th><th>分數</th><th>用時</th><th>次數</th></tr></thead><tbody>';
+    var html2 = '<table class="leaderboard-table"><thead><tr><th>名次</th><th>姓名</th><th>關卡</th><th>分數</th><th>用時</th><th>次數</th>'+delCol+'</tr></thead><tbody>';
     list.slice(0,10).forEach(function(e, i){
       var isNew = lastResultEntry && e.date === lastResultEntry.date && e.name === lastResultEntry.name;
       html2 += '<tr class="' + (isNew ? "highlight" : "") + '">' +
@@ -1288,10 +1341,26 @@
         '<td>'+escapeHtml(e.setName || ("第"+(e.setIndex+1)+"組"))+'</td>' +
         '<td>'+e.score+'</td>' +
         '<td>'+fmtTime(e.seconds)+'</td>' +
-        '<td>'+e.attempts+'</td></tr>';
+        '<td>'+e.attempts+'</td>';
+      if(adminMode){
+        html2 += '<td><button class="lb-del-btn" data-mode="single" data-date="'+escapeHtml(e.date)+'" data-name="'+escapeHtml(e.name)+'">🗑️</button></td>';
+      }
+      html2 += '</tr>';
     });
     html2 += '</tbody></table>';
     container.innerHTML = html2;
+    bindLeaderboardDeleteButtons();
+  }
+
+  function bindLeaderboardDeleteButtons(){
+    $all(".lb-del-btn").forEach(function(btn){
+      btn.addEventListener("click", async function(){
+        if(!confirm("確定要刪除「" + btn.dataset.name + "」的這筆紀錄嗎？此動作無法復原。")) return;
+        if(btn.dataset.mode === "total"){ await deleteTotalLeaderboardEntry(btn.dataset.date, btn.dataset.name); }
+        else { await deleteLeaderboardEntry(btn.dataset.date, btn.dataset.name); }
+        renderLeaderboard();
+      });
+    });
   }
 
   function showLeaderboard(fromView){
@@ -1740,9 +1809,25 @@
     bindEvents();
     renderSetTabs();
     renderSetupForm();
+    renderStorageModeBadge();
     showTab("game");
     showPlayerEntry();
   })();
+
+  function renderStorageModeBadge(){
+    var el = $("#storage-mode-badge");
+    if(!el) return;
+    if(STORAGE_MODE === "cloud"){
+      el.textContent = "📦 儲存方式：Claude 雲端儲存（在這個 Claude 對話/頁面中開啟都會保留，任何開啟這個頁面的人共用同一份資料）";
+      el.className = "setup-msg ok";
+    } else if(STORAGE_MODE === "local"){
+      el.textContent = "📦 儲存方式：這台瀏覽器的本機儲存（只有在同一台裝置、同一個瀏覽器重新開啟這個檔案才會保留；換裝置、換瀏覽器、清除瀏覽資料都會遺失，且不會跟其他人共用）";
+      el.className = "setup-msg ok";
+    } else {
+      el.textContent = "⚠️ 儲存方式：僅本次瀏覽有效，關閉分頁或重新整理後資料就會消失！請截圖保存你的設定，或告訴我這個狀況以便協助排查。";
+      el.className = "setup-msg err";
+    }
+  }
 
 })();
 </script>
